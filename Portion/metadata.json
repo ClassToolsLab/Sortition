@@ -1,0 +1,10 @@
+{
+    "Uuid": "bc81e1ab-8d3d-40d4-8ed1-e14a170bc902",
+    "Name": "Portion",
+    "Version": "1.0.0",
+    "Author": "ClassToolsLab",
+    "Desc": "Portion algorithm plugin",
+    "Dependencies": [
+        "2402ba4a-5506-42f6-a9f2-a3e115612e4c"
+    ]
+}

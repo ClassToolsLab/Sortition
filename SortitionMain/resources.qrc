@@ -1,0 +1,17 @@
+<RCC>
+    <qresource prefix="/sortition/icons">
+        <file alias="roster.svg">icons/roster.svg</file>
+        <file alias="draw.svg">icons/draw.svg</file>
+        <file alias="prize.svg">icons/prize.svg</file>
+        <file alias="portion.svg">icons/portion.svg</file>
+        <file alias="history.svg">icons/history.svg</file>
+        <file alias="settings.svg">icons/settings.svg</file>
+        <file alias="chevron-down.svg">icons/chevron-down.svg</file>
+        <file alias="chevron-up.svg">icons/chevron-up.svg</file>
+        <file alias="app.png">icons/app.png</file>
+        <file alias="app_24.png">icons/app_24.png</file>
+        <file alias="app_48.png">icons/app_48.png</file>
+        <file alias="app_96.png">icons/app_96.png</file>
+        <file alias="app_512.png">icons/app_512.png</file>
+    </qresource>
+</RCC>
