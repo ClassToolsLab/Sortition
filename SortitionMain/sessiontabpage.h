@@ -112,6 +112,9 @@ private:
     [[nodiscard]] int batchCount() const;
 
     [[nodiscard]] QString buildResultHtml(const QStringList &names) const;
+    [[nodiscard]] QString buildListResultHtml(const QStringList &names) const;
+    [[nodiscard]] bool useListView() const;              // 当前是否以列表形式呈现结果
+    [[nodiscard]] QString resultHtml(const QStringList &names) const; // 按当前呈现方式生成结果
     void displayResult(const QStringList &names);
     void displayPlaceholder(const QString &text);
 
@@ -156,6 +159,11 @@ private:
     QPushButton *m_btnInc = nullptr;
     QPushButton *m_btnBigInc = nullptr;
     QPushButton *m_btnPick = nullptr;
+    QCheckBox *m_listViewCheck = nullptr;   // 列表形式呈现结果（仅高级视图可见）
+
+    // 右侧权重面板（高级模式）：固定宽度、占满竖直
+    QWidget *m_weightSide = nullptr;   // 分隔线 + 权重面板的整体容器
+    QWidget *m_weightPanel = nullptr;
 
     // 底部面板（高级模式）
     QWidget *m_bottomPanel = nullptr;

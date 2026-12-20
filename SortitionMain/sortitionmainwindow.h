@@ -93,8 +93,8 @@ protected:
     void closeEvent(QCloseEvent *event) override;
 
 private slots:
-    void onApplyRoster();
     void onSelectRoster(int index);
+    void onRosterHeaderDoubleClicked(int column);  // 双击表头：整列变成批量编辑框
     void onSaveRoster();
     void onNewRoster();
     void onDeleteRoster();
@@ -124,16 +124,16 @@ private:
     srt::SrtEngine m_engine;
     srt::SrtStore m_store;
     srt::SrtRoster m_currentRoster;
-    // 名单页“未保存修改”标记：录入框/档案名与表格各自独立跟踪，
-    // 切换档案、新建、删除、保存前据此提示，避免静默丢弃编辑
-    bool m_rosterTextDirty = false;
+    // 名单页“未保存修改”标记：表格编辑后置位，切换档案、新建、删除、保存前据此提示
     bool m_rosterTableDirty = false;
 
     void populateRosterTable();
     void syncRosterFromTable();                     // 表格 -> 当前名单（姓名 / 分组 / 权重）
     void markRosterClean();                         // 保存或载入后清除“未保存修改”标记
-    bool hasUnappliedRosterEdits() const;           // 录入框/表格是否有未保存的改动
+    bool hasUnappliedRosterEdits() const;           // 表格是否有未保存的改动
     bool confirmDiscardRosterEdits(const QString &action); // 有改动时先确认，返回 false 表示取消
+    // 双击表头后的整列批量编辑框：提交 = 写回该列，取消 = 丢弃
+    void finishRosterColumnEdit(bool commit);
     void refreshHistoryList();
     void refreshAuxRosterCombos();  // 奖品页 / 分份页的名单下拉
     void saveFloatingBallPos(const QPoint &pos);  // 悬浮球位置持久化（WMetaDocument 只支持 JSON 原生类型）
@@ -196,8 +196,9 @@ private:
     // 名单与权重页
     QComboBox *m_rosterCombo = nullptr;
     QLineEdit *m_rosterNameEdit = nullptr;
-    QPlainTextEdit *m_nameEdit = nullptr;
     QTableWidget *m_weightTable = nullptr;
+    QPlainTextEdit *m_columnEditor = nullptr;   // 表头双击产生的整列编辑框
+    int m_columnEditIndex = -1;                 // 正在批量编辑的列
 
     // 抽取页：会话标签容器（每个会话一个 SessionTabPage）
     SessionTabs *m_sessionTabs = nullptr;

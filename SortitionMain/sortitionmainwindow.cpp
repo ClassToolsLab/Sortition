@@ -59,6 +59,7 @@
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QFileInfo>
+#include <QFocusEvent>
 #include <QFormLayout>
 #include <QFrame>
 #include <QFont>
@@ -69,6 +70,7 @@
 #include <QInputDialog>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -87,6 +89,8 @@
 #include <QUuid>
 #include <QUrlQuery>
 #include <QVBoxLayout>
+
+#include <functional>
 
 using namespace srt;
 using namespace we::Consts;
@@ -153,77 +157,39 @@ QWidget *buildAboutPanel(QWidget *parent) {
     return panel;
 }
 
-// Sortition 自己的小组归一化实现（与统一名单交换时使用）。
-// 把「第一组」「第1组」「1」「第 1 组」「group1」等统一为 "1"，
-// 无法识别的自定义组名原样返回。其它插件各自保留一份，不做共享。
-int srtChineseNum(const QString &zh) {
-    static const QString digits = QStringLiteral("零一二三四五六七八九");
-    if (zh.isEmpty())
-        return -1;
-    const int tenPos = zh.indexOf(QChar(u'十'));
-    if (tenPos >= 0) {
-        const QString left = zh.left(tenPos);
-        const QString right = zh.mid(tenPos + 1);
-        const int tens = left.isEmpty() ? 1 : digits.indexOf(left.at(0));
-        const int ones = right.isEmpty() ? 0 : digits.indexOf(right.at(0));
-        if (tens < 0 || ones < 0)
-            return -1;
-        return tens * 10 + ones;
+// 小组名归一化统一使用 RosterCore 的共享实现（rt::normalizeGroupKey），
+// 保证与「名单」插件及其它插件交换数据时规则完全一致。
+
+// 表头双击后的整列批量编辑框：每行对应一行的该列内容，
+// Esc 取消，Ctrl+Enter 或失焦提交。
+class ColumnEditor : public QPlainTextEdit {
+public:
+    std::function<void(bool)> finish;   // true = 提交，false = 取消
+
+    explicit ColumnEditor(QWidget *parent) : QPlainTextEdit(parent) {}
+
+protected:
+    void focusOutEvent(QFocusEvent *e) override {
+        if (finish)
+            finish(true);
+        QPlainTextEdit::focusOutEvent(e);
     }
-    return digits.indexOf(zh.at(0));
-}
 
-QString normalizeGroupKey(const QString &raw) {
-    const QString s = raw.trimmed();
-    if (s.isEmpty())
-        return QString();
-    static const QRegularExpression reNumber(QStringLiteral("^[0-9]+$"));
-    if (reNumber.match(s).hasMatch())
-        return QString::number(s.toLongLong());
-    static const QRegularExpression rePrefixed(
-        QStringLiteral("^(?:第\\s*|group\\s*|grp\\s*|组\\s*)([0-9]+)\\s*(?:组)?$"),
-        QRegularExpression::CaseInsensitiveOption);
-    QRegularExpressionMatch m = rePrefixed.match(s);
-    if (m.hasMatch())
-        return QString::number(m.captured(1).toLongLong());
-    static const QRegularExpression reZh(
-        QStringLiteral("^第\\s*([零一二三四五六七八九十]+)\\s*组?$"));
-    m = reZh.match(s);
-    if (m.hasMatch()) {
-        const int n = srtChineseNum(m.captured(1));
-        if (n > 0)
-            return QString::number(n);
+    void keyPressEvent(QKeyEvent *e) override {
+        if (e->key() == Qt::Key_Escape) {
+            if (finish)
+                finish(false);
+            return;
+        }
+        if ((e->modifiers() & Qt::ControlModifier)
+            && (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter)) {
+            if (finish)
+                finish(true);
+            return;
+        }
+        QPlainTextEdit::keyPressEvent(e);
     }
-    return s;
-}
-
-// 把多行 / 分隔文本解析为参与人名单。
-// 每条支持可选字段：姓名|分组|权重（用 | 分隔），未填分组=空、权重=1.0
-SrtRoster rosterFromText(const QString &text) {
-    SrtRoster roster;
-    roster.id = QStringLiteral("temp");
-    roster.name = QStringLiteral("临时名单");
-
-    const QStringList raw = text.split(
-        QRegularExpression(QStringLiteral("[\\r\\n,，;；]+")), Qt::SkipEmptyParts);
-
-    int seq = 0;
-    for (const QString &piece : raw) {
-        const QStringList fields = piece.split(QLatin1Char('|'));
-        const QString name = fields.value(0).trimmed();
-        if (name.isEmpty())
-            continue;
-
-        SrtEntrant e;
-        e.id = QStringLiteral("E%1").arg(seq++);
-        e.name = name;
-        e.group = normalizeGroupKey(fields.value(1));
-        const double w = fields.size() > 2 ? fields.at(2).trimmed().toDouble() : 1.0;
-        e.baseWeight = w > 0.0 ? w : 1.0;
-        roster.entrants.append(e);
-    }
-    return roster;
-}
+};
 
 // 居中占位提示
 void resultPlaceholder(QTextBrowser *b, const QString &text) {
@@ -299,7 +265,7 @@ SortitionMainWindow::SortitionMainWindow(ISortitionKernel *kernel,
     // 名单 / 会话 / 奖品等数据文件统一放在插件数据目录
     if (!m_dataDir.isEmpty())
         QDir().mkpath(m_dataDir);
-    m_store.setFilePath(dataFilePath(QStringLiteral("sortition_store.json")));
+    m_store.setStorageDir(dataFilePath(QStringLiteral("sortition_store")));
 
     // 载入 WECore 配置（宿主 config/config.json + 挂载的 Sortition 子配置）
     initSortitionConfig();
@@ -400,107 +366,75 @@ SortitionMainWindow::SortitionMainWindow(ISortitionKernel *kernel,
 }
 
 // ============================================================
-// 页：名单与权重 —— 左=名单档案选择/批量录入，右=权重表格
+// 页：名单与权重 —— 顶部档案选择/操作，主体为可编辑表格
+//   双击表头：把该列整体变成批量编辑框（每行对应一行的内容）
 //   本页只管名单档案，不含会话（会话在「抽取人员」页的标签中切换）
 // ============================================================
 QWidget *SortitionMainWindow::buildRosterPage() {
     auto *page = new QWidget(this);
-    auto *lay = new QHBoxLayout(page);
-    lay->setContentsMargins(0, 0, 0, 0);
-    lay->setSpacing(0);
+    auto *lay = new QVBoxLayout(page);
+    lay->setContentsMargins(14, 8, 14, 8);
+    lay->setSpacing(8);
 
-    // 左栏：档案选择 + 批量录入
-    auto *left = new QWidget(page);
-    left->setMaximumWidth(340);
-    auto *lv = new QVBoxLayout(left);
-    lv->setContentsMargins(0, 0, 14, 0);
-    lv->setSpacing(8);
-
-    auto *rosterBar = new QHBoxLayout;
-    m_rosterCombo = new QComboBox(left);
+    // 顶部：档案选择 + 档案名 + 名单操作 + 保存
+    auto *topBar = new QHBoxLayout;
+    topBar->setSpacing(8);
+    m_rosterCombo = new QComboBox(page);
+    m_rosterCombo->setMinimumWidth(150);
     connect(m_rosterCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &SortitionMainWindow::onSelectRoster);
-    m_rosterNameEdit = new QLineEdit(left);
+    m_rosterNameEdit = new QLineEdit(page);
     m_rosterNameEdit->setPlaceholderText(QStringLiteral("档案名"));
-    auto *applyButton = new QPushButton(QStringLiteral("应用编辑"), left);
-    applyButton->setToolTip(QStringLiteral("把左侧批量录入框的内容解析到右侧表格"));
-    connect(applyButton, &QPushButton::clicked, this, &SortitionMainWindow::onApplyRoster);
-    rosterBar->addWidget(m_rosterCombo, 1);
-    rosterBar->addWidget(m_rosterNameEdit, 1);
-    rosterBar->addWidget(applyButton);
-    lv->addLayout(rosterBar);
+    m_rosterNameEdit->setMaximumWidth(200);
+    topBar->addWidget(m_rosterCombo);
+    topBar->addWidget(m_rosterNameEdit);
 
-    // 档案名的改动先标记为“未保存”，切档案或保存时据此提示
-    // （录入框的同类连接在 m_nameEdit 创建之后，见下方）
-    connect(m_rosterNameEdit, &QLineEdit::textChanged, this,
-            [this]() { m_rosterTextDirty = true; });
-
-    // 名单操作：新建（清空编辑区）/ 删除当前档案
-    auto *rosterOps = new QHBoxLayout;
-    auto *newRosterButton = new QPushButton(QStringLiteral("新建名单"), left);
+    auto *newRosterButton = new QPushButton(QStringLiteral("新建名单"), page);
     connect(newRosterButton, &QPushButton::clicked,
             this, &SortitionMainWindow::onNewRoster);
-    rosterOps->addWidget(newRosterButton);
-    auto *delRosterButton = new QPushButton(QStringLiteral("删除名单"), left);
+    topBar->addWidget(newRosterButton);
+    auto *delRosterButton = new QPushButton(QStringLiteral("删除名单"), page);
     connect(delRosterButton, &QPushButton::clicked,
             this, &SortitionMainWindow::onDeleteRoster);
-    rosterOps->addWidget(delRosterButton);
-    auto *importRosterButton = new QPushButton(QStringLiteral("从统一名单导入"), left);
+    topBar->addWidget(delRosterButton);
+    auto *importRosterButton = new QPushButton(QStringLiteral("从统一名单导入"), page);
     connect(importRosterButton, &QPushButton::clicked,
             this, &SortitionMainWindow::onImportSharedRoster);
-    rosterOps->addWidget(importRosterButton);
-    auto *exportRosterButton = new QPushButton(QStringLiteral("导出到统一名单"), left);
+    topBar->addWidget(importRosterButton);
+    auto *exportRosterButton = new QPushButton(QStringLiteral("导出到统一名单"), page);
     connect(exportRosterButton, &QPushButton::clicked,
             this, &SortitionMainWindow::onExportSharedRoster);
-    rosterOps->addWidget(exportRosterButton);
-    rosterOps->addStretch(1);
-    lv->addLayout(rosterOps);
+    topBar->addWidget(exportRosterButton);
+    topBar->addStretch(1);
+    auto *saveRosterButton = new QPushButton(QStringLiteral("保存名单"), page);
+    saveRosterButton->setObjectName(QStringLiteral("primaryButton"));
+    connect(saveRosterButton, &QPushButton::clicked,
+            this, &SortitionMainWindow::onSaveRoster);
+    topBar->addWidget(saveRosterButton);
+    lay->addLayout(topBar);
 
-    lv->addWidget(new QLabel(QStringLiteral("批量录入（每行一个：姓名　或 姓名|分组|权重）"),
-                             left));
-    m_nameEdit = new QPlainTextEdit(left);
-    m_nameEdit->setPlaceholderText(
-        QStringLiteral("每行一个：姓名　或用 | 分隔出 姓名|分组|权重"));
-    connect(m_nameEdit, &QPlainTextEdit::textChanged, this,
-            [this]() { m_rosterTextDirty = true; });
-    lv->addWidget(m_nameEdit, 1);
+    lay->addWidget(new QLabel(
+        QStringLiteral("双击表头可整列批量编辑（每行一条，支持整段粘贴）；双击单元格可编辑单个格子"),
+        page));
 
-    lay->addWidget(left);
-    lay->addWidget(makeVDivider(page));
-
-    // 右栏：权重表格（可直接编辑）+ 底部控制条
-    auto *right = new QWidget(page);
-    auto *rv = new QVBoxLayout(right);
-    rv->setContentsMargins(14, 0, 0, 0);
-    rv->setSpacing(8);
-
-    rv->addWidget(new QLabel(QStringLiteral("姓名 / 分组 / 权重（双击单元格可编辑）"),
-                             right));
-    m_weightTable = new QTableWidget(0, 3, right);
+    // 主体：姓名 / 分组 / 权重表格（可直接编辑）
+    m_weightTable = new QTableWidget(0, 3, page);
     m_weightTable->setHorizontalHeaderLabels(
         {QStringLiteral("姓名"), QStringLiteral("分组"), QStringLiteral("权重")});
     m_weightTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     m_weightTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    m_weightTable->horizontalHeader()->setSectionsClickable(true);
+    m_weightTable->setWordWrap(false);
     m_weightTable->setToolTip(
-        QStringLiteral("直接双击单元格可编辑姓名 / 分组 / 权重，改完点“保存名单”生效"));
+        QStringLiteral("双击表头整列批量编辑；双击单元格编辑单个格子，改完点“保存名单”生效"));
+    // 表头双击 = 该列批量编辑
+    connect(m_weightTable->horizontalHeader(), &QHeaderView::sectionDoubleClicked,
+            this, &SortitionMainWindow::onRosterHeaderDoubleClicked);
     // 表格编辑标记为“未保存”，切换档案或保存时据此提示
     connect(m_weightTable, &QTableWidget::itemChanged, this,
             [this](QTableWidgetItem *) { m_rosterTableDirty = true; });
-    rv->addWidget(m_weightTable, 1);
+    lay->addWidget(m_weightTable, 1);
 
-    auto *bar = new QWidget(right);
-    bar->setFixedHeight(44);
-    auto *bl = new QHBoxLayout(bar);
-    bl->setContentsMargins(0, 4, 0, 0);
-    bl->addStretch(1);
-    auto *saveRosterButton = new QPushButton(QStringLiteral("保存名单"), bar);
-    saveRosterButton->setObjectName(QStringLiteral("primaryButton"));
-    connect(saveRosterButton, &QPushButton::clicked,
-            this, &SortitionMainWindow::onSaveRoster);
-    bl->addWidget(saveRosterButton);
-    rv->addWidget(bar);
-
-    lay->addWidget(right, 1);
     return page;
 }
 
@@ -533,7 +467,7 @@ QWidget *SortitionMainWindow::buildDrawPage() {
                             m_rosterCombo->setCurrentIndex(idx + 1); // 触发 onSelectRoster
                     }
                 }
-                m_nameEdit->setFocus();
+                m_weightTable->setFocus();
             });
     connect(m_sessionTabs, &SessionTabs::requestMiniWindow,
             this, &SortitionMainWindow::onRequestMiniWindow);
@@ -1186,7 +1120,6 @@ void SortitionMainWindow::onNewRoster() {
     m_currentRoster = SrtRoster();
     m_rosterCombo->setCurrentIndex(0);
     m_rosterNameEdit->clear();
-    m_nameEdit->clear();
     populateRosterTable();
     markRosterClean();
     m_rosterNameEdit->setFocus();
@@ -1223,7 +1156,6 @@ void SortitionMainWindow::onDeleteRoster() {
     refreshRosterCombo();
     m_rosterCombo->setCurrentIndex(0);
     m_rosterNameEdit->clear();
-    m_nameEdit->clear();
     populateRosterTable();
     markRosterClean();
     m_statusLabel->setText(QStringLiteral("已删除名单“%1”").arg(roster.name));
@@ -1287,22 +1219,100 @@ void SortitionMainWindow::refreshAuxRosterCombos() {
     updatePortionControls();
 }
 
-void SortitionMainWindow::onApplyRoster() {
-    m_currentRoster = rosterFromText(m_nameEdit->toPlainText());
-    m_currentRoster.name = m_rosterNameEdit->text().trimmed();
-    if (m_currentRoster.name.isEmpty())
-        m_currentRoster.name = QStringLiteral("临时名单");
-    // 编辑已有档案时保持 id 稳定（RecordId 不变），仅新建时生成新 id
-    const int idx = m_rosterCombo->currentIndex();
-    if (idx > 0 && idx - 1 < m_store.rosters().size())
-        m_currentRoster.id = m_store.rosters().at(idx - 1).id;
-    else
-        m_currentRoster.id = QStringLiteral("R%1").arg(QDateTime::currentMSecsSinceEpoch());
-    populateRosterTable();
-    m_rosterTextDirty = false; // 录入框内容已进入表格
-    m_rosterTableDirty = true; // 表格内容尚未写入档案
-    m_statusLabel->setText(QStringLiteral("已应用录入框内容，共 %1 人；点“保存名单”写入档案")
-                               .arg(m_currentRoster.entrants.size()));
+// 双击表头：把该列整体变成一个编辑框（每行对应一行的内容），
+// 提交后一次性写回整列，效果等同原来的“快捷录入”。
+void SortitionMainWindow::onRosterHeaderDoubleClicked(int column) {
+    if (column < 0 || column >= m_weightTable->columnCount())
+        return;
+    // 已有编辑框时先提交上一列
+    if (m_columnEditor)
+        finishRosterColumnEdit(true);
+
+    auto *editor = new ColumnEditor(m_weightTable->viewport());
+    m_columnEditor = editor;
+    m_columnEditIndex = column;
+
+    QStringList lines;
+    for (int r = 0; r < m_weightTable->rowCount(); ++r) {
+        QTableWidgetItem *item = m_weightTable->item(r, column);
+        lines.append(item ? item->text() : QString());
+    }
+    editor->setPlainText(lines.join(QChar('\n')));
+    editor->setToolTip(column == 0
+        ? QStringLiteral("每行一个姓名，行数即人数；Ctrl+Enter 或点击别处提交，Esc 取消")
+        : QStringLiteral("每行对应一行的内容；Ctrl+Enter 或点击别处提交，Esc 取消"));
+    editor->setStyleSheet(QStringLiteral(
+        "QPlainTextEdit{background:#FFFFFF;border:2px solid #0078D4;"
+        "font:12px \"Microsoft YaHei\";padding:2px;}"));
+    editor->setGeometry(m_weightTable->columnViewportPosition(column), 0,
+                        m_weightTable->columnWidth(column),
+                        m_weightTable->viewport()->height());
+    editor->show();
+    editor->setFocus();
+    editor->selectAll();
+    editor->finish = [this, editor](bool commit) {
+        if (m_columnEditor != editor)
+            return;
+        finishRosterColumnEdit(commit);
+    };
+}
+
+// 结束整列编辑：commit=true 写回该列，false 丢弃
+void SortitionMainWindow::finishRosterColumnEdit(bool commit) {
+    QPlainTextEdit *editor = m_columnEditor;
+    if (!editor)
+        return;
+    const int column = m_columnEditIndex;
+    m_columnEditor = nullptr;
+    m_columnEditIndex = -1;
+
+    const QString text = editor->toPlainText();
+    editor->hide();
+    editor->deleteLater();
+
+    if (!commit)
+        return;
+
+    QStringList lines = text.split(
+        QRegularExpression(QStringLiteral("[\\r\\n]")));
+    if (column == 0) {
+        // 姓名列：整列替换，空行忽略（行数即人数，与快捷录入一致）
+        QStringList cleaned;
+        for (const QString &line : std::as_const(lines))
+            if (!line.trimmed().isEmpty())
+                cleaned.append(line.trimmed());
+        lines = cleaned;
+        while (lines.size() > m_weightTable->rowCount()) {
+            const int row = m_weightTable->rowCount();
+            m_weightTable->insertRow(row);
+            m_weightTable->setItem(row, 1, new QTableWidgetItem);
+            m_weightTable->setItem(row, 2, new QTableWidgetItem(QStringLiteral("1")));
+        }
+        while (lines.size() < m_weightTable->rowCount())
+            m_weightTable->removeRow(m_weightTable->rowCount() - 1);
+    } else {
+        while (!lines.isEmpty() && lines.last().trimmed().isEmpty())
+            lines.removeLast();
+    }
+
+    for (int i = 0; i < lines.size() && i < m_weightTable->rowCount(); ++i) {
+        QTableWidgetItem *item = m_weightTable->item(i, column);
+        if (!item) {
+            item = new QTableWidgetItem;
+            m_weightTable->setItem(i, column, item);
+        }
+        item->setText(lines.at(i).trimmed());
+    }
+
+    // 表格是最终来源：立即同步人数与内容，保存时不会丢人
+    syncRosterFromTable();
+    m_rosterTableDirty = true;
+    m_statusLabel->setText(
+        QStringLiteral("已批量更新「%1」列，共 %2 人；点“保存名单”写入档案")
+            .arg(m_weightTable->horizontalHeaderItem(column)
+                     ? m_weightTable->horizontalHeaderItem(column)->text()
+                     : QString())
+            .arg(m_currentRoster.entrants.size()));
 }
 
 void SortitionMainWindow::onSelectRoster(int index) {
@@ -1323,12 +1333,6 @@ void SortitionMainWindow::onSelectRoster(int index) {
     }
     const SrtRoster &r = rosters.at(index - 1);
 
-    QStringList lines;
-    for (const SrtEntrant &e : r.entrants)
-        lines.append(QStringLiteral("%1|%2|%3")
-                         .arg(e.name, e.group)
-                         .arg(e.baseWeight));
-    m_nameEdit->setPlainText(lines.join(QChar('\n')));
     m_rosterNameEdit->setText(r.name);
     m_currentRoster = r;
     populateRosterTable();
@@ -1336,28 +1340,9 @@ void SortitionMainWindow::onSelectRoster(int index) {
 }
 
 void SortitionMainWindow::onSaveRoster() {
-    // 录入框有未应用改动时先问清楚：应用 / 忽略 / 取消，避免静默丢弃
-    if (m_rosterTextDirty) {
-        const auto ans = QMessageBox::question(
-            this, QStringLiteral("保存名单"),
-            QStringLiteral("左侧批量录入框中有未应用的修改。\n\n"
-                           "「是」= 先应用到表格再保存；\n"
-                           "「否」= 忽略录入框修改，仅保存表格内容。"),
-            QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, QMessageBox::Yes);
-        if (ans == QMessageBox::Cancel)
-            return;
-        if (ans == QMessageBox::Yes) {
-            m_currentRoster = rosterFromText(m_nameEdit->toPlainText());
-            m_currentRoster.name = m_rosterNameEdit->text().trimmed();
-            if (m_currentRoster.name.isEmpty())
-                m_currentRoster.name = QStringLiteral("临时名单");
-            populateRosterTable();
-        }
-        m_rosterTextDirty = false;
-    }
-
-    if (m_currentRoster.entrants.isEmpty())
-        m_currentRoster = rosterFromText(m_nameEdit->toPlainText());
+    // 打开中的整列编辑框先提交，避免刚输入的内容被丢弃
+    if (m_columnEditor)
+        finishRosterColumnEdit(true);
     syncRosterFromTable(); // 表格是姓名 / 分组 / 权重的最终来源
 
     SrtRoster roster = m_currentRoster;
@@ -1457,7 +1442,7 @@ void SortitionMainWindow::onImportSharedRoster() {
             ++updated;
         }
         target->name = name;
-        target->group = normalizeGroupKey(rm.group);
+        target->group = rt::normalizeGroupKey(rm.group);
         // 附加归类写入标签（形如「性别:男」）
         target->tags.clear();
         for (const rt::RosterAttribute &a : std::as_const(roster.attributes)) {
@@ -1521,7 +1506,7 @@ void SortitionMainWindow::onExportSharedRoster() {
             id = QUuid::createUuid().toString(QUuid::WithoutBraces);
         rt::RosterMember &m = rt::upsertMember(roster, id);
         m.zhName = name;
-        m.group = normalizeGroupKey(e.group);
+        m.group = rt::normalizeGroupKey(e.group);
         for (const QString &tag : e.tags) {
             int pos = tag.indexOf(QLatin1Char(':'));
             if (pos < 0)
@@ -1558,7 +1543,7 @@ void SortitionMainWindow::onExportSharedRoster() {
 void SortitionMainWindow::refreshStatus() {
     auto *portion = m_kernel->portionStrategies();
     m_statusLabel->setText(
-        QStringLiteral("Sortition 抽签（主插件）已加载。内核扩展点现状：分份策略注册 %1 项：%2")
+        QStringLiteral("Sortition 抽签已加载。"/*内核扩展点现状：分份策略注册 %1 项：%2"*/)
             .arg(portion->count())
             .arg(portion->keys().join(QStringLiteral(", "))));
 }
@@ -1584,10 +1569,18 @@ void SortitionMainWindow::populateRosterTable() {
 
 // 表格 -> 当前名单：姓名 / 分组 / 权重
 void SortitionMainWindow::syncRosterFromTable() {
+    const int rows = m_weightTable->rowCount();
+    // 表格行数即最终人数：多删少补（新增行先占位，姓名在下面同步）
+    while (m_currentRoster.entrants.size() > rows)
+        m_currentRoster.entrants.removeLast();
+    while (m_currentRoster.entrants.size() < rows) {
+        SrtEntrant e;
+        e.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        m_currentRoster.entrants.append(e);
+    }
+
     // 第 i 行对应 m_currentRoster.entrants[i]
-    for (int i = 0; i < m_currentRoster.entrants.size(); ++i) {
-        if (i >= m_weightTable->rowCount())
-            break;
+    for (int i = 0; i < rows; ++i) {
         SrtEntrant &e = m_currentRoster.entrants[i];
         if (m_weightTable->item(i, 0)) {
             const QString name = m_weightTable->item(i, 0)->text().trimmed();
@@ -1605,16 +1598,18 @@ void SortitionMainWindow::syncRosterFromTable() {
 }
 
 void SortitionMainWindow::markRosterClean() {
-    m_rosterTextDirty = false;
     m_rosterTableDirty = false;
 }
 
 bool SortitionMainWindow::hasUnappliedRosterEdits() const {
-    return m_rosterTextDirty || m_rosterTableDirty;
+    return m_rosterTableDirty;
 }
 
 // 有未保存修改时先确认；返回 false 表示用户取消
 bool SortitionMainWindow::confirmDiscardRosterEdits(const QString &action) {
+    // 先把打开中的整列编辑框提交，否则未保存标记不准确
+    if (m_columnEditor)
+        finishRosterColumnEdit(true);
     if (!hasUnappliedRosterEdits())
         return true;
     return QMessageBox::question(

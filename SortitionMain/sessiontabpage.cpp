@@ -53,6 +53,8 @@ namespace {
 // 底栏还要放下“公平剩余 12/30”这样的计数文本，过窄会被裁切）
 constexpr int kLeftWidth = 210;
 constexpr int kBarHeight = 44;
+// 高级模式下右侧「权重明细」面板的固定宽度
+constexpr int kWeightWidth = 260;
 // 有放回时允许抽取次数超过名单人数（同一人可重复中签），给一个不至于失控的上限
 constexpr int kMaxDrawCount = 999;
 
@@ -108,14 +110,25 @@ SessionTabPage::SessionTabPage(const QString &sessionId, SrtStore *store, QWidge
 // 界面构建
 // ============================================================
 void SessionTabPage::initUI() {
+    // 最外层：左侧内容区（主区域 + 底部历史/统计）+ 高级模式的右侧权重栏
+    auto *contentRow = new QHBoxLayout();
+    contentRow->setContentsMargins(0, 0, 0, 0);
+    contentRow->setSpacing(0);
+
+    auto *center = new QVBoxLayout();
+    center->setContentsMargins(0, 0, 0, 0);
+    center->setSpacing(0);
+    contentRow->addLayout(center, 1);
+
     auto *outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
     outer->setSpacing(0);
+    outer->addLayout(contentRow, 1);
 
     auto *mainRow = new QHBoxLayout();
     mainRow->setContentsMargins(0, 0, 0, 0);
     mainRow->setSpacing(0);
-    outer->addLayout(mainRow, 1);
+    center->addLayout(mainRow, 1);
 
     // ---------- 左面板 ----------
     m_leftPanel = new QWidget(this);
@@ -273,6 +286,13 @@ void SessionTabPage::initUI() {
     controlLayout->addWidget(m_btnInc);
     controlLayout->addWidget(m_btnBigInc);
 
+    // 结果呈现方式：仅高级视图可切换「网格 / 列表」
+    controlLayout->addStretch(1);
+    m_listViewCheck = new QCheckBox(QStringLiteral("列表显示"), controlBar);
+    m_listViewCheck->setToolTip(QStringLiteral(
+        "勾选后把抽取结果按列表逐行展示，取消则按网格平铺（仅高级视图可切换）"));
+    controlLayout->addWidget(m_listViewCheck);
+
     m_btnPick = new QPushButton(QStringLiteral("开始抽取"), controlBar);
     m_btnPick->setObjectName(QStringLiteral("primaryButton"));
     m_btnPick->setFixedHeight(32);
@@ -283,7 +303,50 @@ void SessionTabPage::initUI() {
 
     mainRow->addWidget(rightPanel, 1);
 
-    // ---------- 底部面板（高级模式） ----------
+    // ---------- 右侧权重明细（高级模式）：固定宽度，占满整个内容区高度 ----------
+    m_weightSide = new QWidget(this);
+    auto *sideLayout = new QHBoxLayout(m_weightSide);
+    sideLayout->setContentsMargins(0, 0, 0, 0);
+    sideLayout->setSpacing(0);
+    sideLayout->addWidget(makeVDivider(m_weightSide));
+    m_weightPanel = new QWidget(m_weightSide);
+    m_weightPanel->setFixedWidth(kWeightWidth);
+    auto *weightLayout = new QVBoxLayout(m_weightPanel);
+    weightLayout->setContentsMargins(8, 6, 8, 6);
+    weightLayout->setSpacing(4);
+    auto *weightHeaderRow = new QHBoxLayout();
+    weightHeaderRow->setSpacing(6);
+    auto *weightHeader = new QLabel(QStringLiteral("权重明细"), m_weightPanel);
+    weightHeader->setToolTip(QStringLiteral(
+        "最终权重 = 基准权重 × 动态公平权重；动态公平权重 = 1/(1+累计中签次数)，"
+        "中签越多越低（仅“加权”抽取时参与决定抽谁）"));
+    weightHeaderRow->addWidget(weightHeader);
+    weightHeaderRow->addStretch();
+    auto *btnClearWeights = new QPushButton(QStringLiteral("清空"), m_weightPanel);
+    btnClearWeights->setToolTip(QStringLiteral(
+        "清空所有人的累计中签次数，动态公平权重全部恢复为 1.0（最终权重 = 基准权重）；"
+        "不影响公平轮次"));
+    weightHeaderRow->addWidget(btnClearWeights);
+    weightLayout->addLayout(weightHeaderRow);
+    m_weightDetail = new QTableWidget(0, 5, m_weightPanel);
+    m_weightDetail->setHorizontalHeaderLabels(
+        {QStringLiteral("姓名"), QStringLiteral("基准权重"), QStringLiteral("中签"),
+         QStringLiteral("动态权重"), QStringLiteral("最终权重")});
+    m_weightDetail->verticalHeader()->setVisible(false);
+    m_weightDetail->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_weightDetail->setSelectionMode(QAbstractItemView::NoSelection);
+    m_weightDetail->setFrameShape(QFrame::NoFrame);
+    // 姓名整体展示，不折行
+    m_weightDetail->setWordWrap(false);
+    m_weightDetail->setTextElideMode(Qt::ElideNone);
+    m_weightDetail->horizontalHeader()->setHighlightSections(false);
+    m_weightDetail->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    for (int c = 1; c < 5; ++c)
+        m_weightDetail->horizontalHeader()->setSectionResizeMode(c, QHeaderView::ResizeToContents);
+    weightLayout->addWidget(m_weightDetail, 1);
+    sideLayout->addWidget(m_weightPanel);
+
+    // ---------- 底部面板（高级模式）：抽取历史 + 统计 ----------
     m_bottomPanel = new QWidget(this);
     m_bottomPanel->setMaximumHeight(160);
     auto *bottomLayout = new QHBoxLayout(m_bottomPanel);
@@ -302,40 +365,7 @@ void SessionTabPage::initUI() {
     historyLayout->addLayout(historyHeader);
     m_historyList = new QListWidget(historyWidget);
     historyLayout->addWidget(m_historyList, 1);
-    bottomLayout->addWidget(historyWidget, 2);
-
-    // 权重明细：把引擎内部的权重参数显式呈现（基准权重 × 动态公平权重 = 最终权重）
-    auto *weightWidget = new QWidget(m_bottomPanel);
-    auto *weightLayout = new QVBoxLayout(weightWidget);
-    weightLayout->setContentsMargins(8, 6, 8, 6);
-    weightLayout->setSpacing(4);
-    auto *weightHeaderRow = new QHBoxLayout();
-    weightHeaderRow->setSpacing(6);
-    auto *weightHeader = new QLabel(QStringLiteral("权重明细"), weightWidget);
-    weightHeader->setToolTip(QStringLiteral(
-        "最终权重 = 基准权重 × 动态公平权重；动态公平权重 = 1/(1+累计中签次数)，"
-        "中签越多越低（仅“加权”抽取时参与决定抽谁）"));
-    weightHeaderRow->addWidget(weightHeader);
-    weightHeaderRow->addStretch();
-    auto *btnClearWeights = new QPushButton(QStringLiteral("清空"), weightWidget);
-    btnClearWeights->setToolTip(QStringLiteral(
-        "清空所有人的累计中签次数，动态公平权重全部恢复为 1.0（最终权重 = 基准权重）；"
-        "不影响公平轮次"));
-    weightHeaderRow->addWidget(btnClearWeights);
-    weightLayout->addLayout(weightHeaderRow);
-    m_weightDetail = new QTableWidget(0, 5, weightWidget);
-    m_weightDetail->setHorizontalHeaderLabels(
-        {QStringLiteral("姓名"), QStringLiteral("基准权重"), QStringLiteral("中签"),
-         QStringLiteral("动态权重"), QStringLiteral("最终权重")});
-    m_weightDetail->verticalHeader()->setVisible(false);
-    m_weightDetail->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_weightDetail->setSelectionMode(QAbstractItemView::NoSelection);
-    m_weightDetail->setFrameShape(QFrame::NoFrame);
-    m_weightDetail->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    for (int c = 1; c < 5; ++c)
-        m_weightDetail->horizontalHeader()->setSectionResizeMode(c, QHeaderView::ResizeToContents);
-    weightLayout->addWidget(m_weightDetail, 1);
-    bottomLayout->addWidget(weightWidget, 3);
+    bottomLayout->addWidget(historyWidget, 1);
 
     auto *statsWidget = new QWidget(m_bottomPanel);
     statsWidget->setMaximumWidth(220);
@@ -350,9 +380,11 @@ void SessionTabPage::initUI() {
     statsLayout->addWidget(m_statPicks);
     statsLayout->addWidget(m_statFair);
     statsLayout->addStretch();
-    bottomLayout->addWidget(statsWidget, 1);
+    bottomLayout->addWidget(statsWidget);
 
-    outer->addWidget(m_bottomPanel);
+    center->addWidget(m_bottomPanel);
+    // 权重栏在内容区右侧，纵向占满（高级模式才显示）
+    contentRow->addWidget(m_weightSide);
 
     // 信号连接
     connect(m_btnPick, &QPushButton::clicked, this, &SessionTabPage::performDraw);
@@ -387,6 +419,11 @@ void SessionTabPage::initUI() {
     });
     connect(btnClear, &QPushButton::clicked, this, &SessionTabPage::clearSessionHistory);
     connect(btnClearWeights, &QPushButton::clicked, this, &SessionTabPage::clearDynamicWeights);
+    // 网格 / 列表切换：不改抽取结果，只重绘当前结果
+    connect(m_listViewCheck, &QCheckBox::toggled, this, [this]() {
+        if (!m_lastPicked.isEmpty())
+            m_resultBrowser->setHtml(resultHtml(m_lastPicked));
+    });
     connect(m_historyList, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
         if (viewMode() != SrtViewMode::Advanced || !item)
             return;
@@ -415,8 +452,14 @@ void SessionTabPage::applyViewMode(SrtViewMode mode) {
     const bool showLeft = mode != SrtViewMode::Simple;
     const bool showBottom = mode == SrtViewMode::Advanced;
     m_leftPanel->setVisible(showLeft);
+    // 权重明细与底部历史/统计只在高级视图出现；列表切换同样仅高级可用
+    m_weightSide->setVisible(showBottom);
+    m_listViewCheck->setVisible(showBottom);
     m_bottomPanel->setVisible(showBottom);
     m_paramsPanel->setVisible(showLeft);
+    // 离开高级视图后列表切换被隐藏，结果回到网格呈现
+    if (!m_lastPicked.isEmpty())
+        m_resultBrowser->setHtml(resultHtml(m_lastPicked));
 }
 
 // ============================================================
@@ -774,12 +817,7 @@ void SessionTabPage::performDraw() {
     for (const SrtDrawItem &it : r.items)
         picked.append(it.entrantName);
 
-    if (grouped) {
-        m_lastPicked = picked;
-        m_resultBrowser->setHtml(buildGroupedResultHtml(picked));
-    } else {
-        displayResult(picked);
-    }
+    displayResult(picked);
 
     m_session.drawCount = m_drawCount;
     // 本次实际使用的参数一并落盘，保证重启后“界面显示什么就执行什么”
@@ -987,7 +1025,8 @@ QString SessionTabPage::buildResultHtml(const QStringList &names) const {
         for (int j = 0; j < cols; ++j) {
             const int idx = i + j;
             if (idx < names.size())
-                html += QStringLiteral("<td align='center' style='padding:2px 4px;'>%1</td>")
+                html += QStringLiteral(
+                            "<td align='center' style='padding:2px 4px;white-space:nowrap;'>%1</td>")
                             .arg(names.at(idx).toHtmlEscaped());
             else
                 html += QStringLiteral("<td></td>");
@@ -998,9 +1037,38 @@ QString SessionTabPage::buildResultHtml(const QStringList &names) const {
     return html;
 }
 
+// 列表呈现：一个人名一行（带序号），整行不折行
+QString SessionTabPage::buildListResultHtml(const QStringList &names) const {
+    if (names.isEmpty())
+        return placeholderHtml(QStringLiteral("等待抽取..."));
+
+    QString html = QStringLiteral(
+        "<div style='font-family:\"Microsoft YaHei\";padding:8px 16px;'>");
+    for (int i = 0; i < names.size(); ++i)
+        html += QStringLiteral(
+                    "<div style='font-size:%1pt;color:#333333;padding:4px 0;"
+                    "white-space:nowrap;'><span style='color:#8A8F98;'>%2.</span> %3</div>")
+                    .arg(kFontSize)
+                    .arg(i + 1)
+                    .arg(names.at(i).toHtmlEscaped());
+    html += QStringLiteral("</div>");
+    return html;
+}
+
+bool SessionTabPage::useListView() const {
+    // 列表切换只在高级视图出现，其余视图一律网格呈现
+    return viewMode() == SrtViewMode::Advanced && m_listViewCheck && m_listViewCheck->isChecked();
+}
+
+QString SessionTabPage::resultHtml(const QStringList &names) const {
+    if (groupedEnabled())
+        return buildGroupedResultHtml(names);
+    return useListView() ? buildListResultHtml(names) : buildResultHtml(names);
+}
+
 void SessionTabPage::displayResult(const QStringList &names) {
     m_lastPicked = names;
-    m_resultBrowser->setHtml(buildResultHtml(names));
+    m_resultBrowser->setHtml(resultHtml(names));
 }
 
 // 分组呈现：把已抽出的名单按「每组人数」切分，最后一组为不足额小组
@@ -1012,6 +1080,7 @@ QString SessionTabPage::buildGroupedResultHtml(const QStringList &names) const {
     QString html = QStringLiteral(
         "<div style='font-family:\"Microsoft YaHei\";padding:8px 4px;'>");
     int gi = 1;
+    int idx = 1;   // 列表模式下跨组延续的序号
     for (int i = 0; i < names.size(); i += perGroup) {
         const QStringList g = names.mid(i, perGroup);
         html += QStringLiteral(
@@ -1019,9 +1088,21 @@ QString SessionTabPage::buildGroupedResultHtml(const QStringList &names) const {
                     "margin:8px 0 4px 0;'>第 %1 组（%2 人）</div>")
                     .arg(gi++)
                     .arg(g.size());
-        html += QStringLiteral("<div style='font-size:%1pt;color:#333333;'>%2</div>")
-                    .arg(kFontSize)
-                    .arg(g.join(QStringLiteral("　")).toHtmlEscaped());
+        if (useListView()) {
+            // 列表形式：组内每个人名单独一行（带序号）
+            for (const QString &name : g)
+                html += QStringLiteral(
+                            "<div style='font-size:%1pt;color:#333333;padding:2px 0;"
+                            "white-space:nowrap;'><span style='color:#8A8F98;'>%2.</span> %3</div>")
+                            .arg(kFontSize)
+                            .arg(idx++)
+                            .arg(name.toHtmlEscaped());
+        } else {
+            html += QStringLiteral(
+                        "<div style='font-size:%1pt;color:#333333;white-space:nowrap;'>%2</div>")
+                        .arg(kFontSize)
+                        .arg(g.join(QStringLiteral("　")).toHtmlEscaped());
+        }
     }
     html += QStringLiteral("</div>");
     return html;
@@ -1035,8 +1116,7 @@ void SessionTabPage::displayPlaceholder(const QString &text) {
 bool SessionTabPage::eventFilter(QObject *obj, QEvent *event) {
     if (obj == m_resultBrowser && event->type() == QEvent::Resize) {
         if (!m_lastPicked.isEmpty())
-            m_resultBrowser->setHtml(groupedEnabled() ? buildGroupedResultHtml(m_lastPicked)
-                                                      : buildResultHtml(m_lastPicked));
+            m_resultBrowser->setHtml(resultHtml(m_lastPicked));
     }
     return QWidget::eventFilter(obj, event);
 }
