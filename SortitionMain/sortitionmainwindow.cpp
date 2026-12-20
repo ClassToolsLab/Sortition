@@ -22,16 +22,16 @@
  */
 #include "sortitionmainwindow.h"
 
+#include "WECore/utils/navsidebar.h"
 #include "floatingball.h"
 #include "miniwindow.h"
 #include "sessiontabpage.h"
 #include "sessiontabs.h"
-#include "WECore/utils/navsidebar.h"
 
+#include "RosterCore/RosterStore.h"
 #include "SortitionCore/ISortitionKernel.h"
 #include "SortitionCore/SrtPortion.h"
 #include "SortitionCore/SrtRegistry.h"
-#include "RosterCore/RosterStore.h"
 
 #include "WECore/config/WConfig.h"
 #include "WECore/config/WConfigDocument.h"
@@ -60,11 +60,11 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFocusEvent>
+#include <QFont>
 #include <QFormLayout>
 #include <QFrame>
-#include <QFont>
-#include <QGroupBox>
 #include <QGridLayout>
+#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
@@ -86,8 +86,8 @@
 #include <QTableWidgetItem>
 #include <QTextBrowser>
 #include <QTimer>
-#include <QUuid>
 #include <QUrlQuery>
+#include <QUuid>
 #include <QVBoxLayout>
 
 #include <functional>
@@ -142,7 +142,8 @@ QWidget *buildAboutPanel(QWidget *parent) {
     metaLabel->setTextInteractionFlags(Qt::TextBrowserInteraction);
 
     auto *license = new QLabel(
-        QStringLiteral("本程序使用 GNU Lesser General Public License v3.0 发布。"),
+        QStringLiteral(
+            "本程序使用 GNU Lesser General Public License v3.0 发布。"),
         panel);
     license->setWordWrap(true);
     QFont licenseFont = license->font();
@@ -164,7 +165,7 @@ QWidget *buildAboutPanel(QWidget *parent) {
 // Esc 取消，Ctrl+Enter 或失焦提交。
 class ColumnEditor : public QPlainTextEdit {
 public:
-    std::function<void(bool)> finish;   // true = 提交，false = 取消
+    std::function<void(bool)> finish; // true = 提交，false = 取消
 
     explicit ColumnEditor(QWidget *parent) : QPlainTextEdit(parent) {}
 
@@ -181,8 +182,8 @@ protected:
                 finish(false);
             return;
         }
-        if ((e->modifiers() & Qt::ControlModifier)
-            && (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter)) {
+        if ((e->modifiers() & Qt::ControlModifier) &&
+            (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter)) {
             if (finish)
                 finish(true);
             return;
@@ -202,20 +203,22 @@ void resultPlaceholder(QTextBrowser *b, const QString &text) {
 // 居中单行消息（可指定颜色，用于错误提示）
 void resultMessage(QTextBrowser *b, const QString &text,
                    const QString &color = QStringLiteral("#333333")) {
-    b->setHtml(QStringLiteral(
-                   "<div style='color:%1;text-align:center;margin-top:40px;"
-                   "font-size:14px;'>%2</div>")
-                   .arg(color, text.toHtmlEscaped()));
+    b->setHtml(
+        QStringLiteral("<div style='color:%1;text-align:center;margin-top:40px;"
+                       "font-size:14px;'>%2</div>")
+            .arg(color, text.toHtmlEscaped()));
 }
 
 // 主标题 + 条目列表的结果呈现
-void resultLines(QTextBrowser *b, const QString &title, const QStringList &lines,
+void resultLines(QTextBrowser *b, const QString &title,
+                 const QStringList &lines,
                  const QString &itemColor = QStringLiteral("#333333")) {
     if (lines.isEmpty()) {
         resultPlaceholder(b, QStringLiteral("暂无结果"));
         return;
     }
-    QString html = QStringLiteral("<div style='font-family:\"Microsoft YaHei\";padding:6px 4px;'>");
+    QString html = QStringLiteral(
+        "<div style='font-family:\"Microsoft YaHei\";padding:6px 4px;'>");
     if (!title.isEmpty()) {
         html += QStringLiteral(
                     "<div style='font-size:16px;font-weight:bold;color:#0078D4;"
@@ -223,7 +226,8 @@ void resultLines(QTextBrowser *b, const QString &title, const QStringList &lines
                     .arg(title.toHtmlEscaped());
     }
     for (const QString &l : lines) {
-        html += QStringLiteral("<div style='font-size:14px;color:%1;padding:3px 0;'>%2</div>")
+        html += QStringLiteral(
+                    "<div style='font-size:14px;color:%1;padding:3px 0;'>%2</div>")
                     .arg(itemColor, l.toHtmlEscaped());
     }
     html += QStringLiteral("</div>");
@@ -256,11 +260,9 @@ QFrame *makeVDivider(QWidget *parent) {
 } // namespace
 
 SortitionMainWindow::SortitionMainWindow(ISortitionKernel *kernel,
-                                         const QString &dataDir, bool standalone,
-                                         QWidget *parent)
-    : QMainWindow(parent),
-      m_kernel(kernel),
-      m_standalone(standalone),
+                                         const QString &dataDir,
+                                         bool standalone, QWidget *parent)
+    : QMainWindow(parent), m_kernel(kernel), m_standalone(standalone),
       m_dataDir(dataDir) {
     // 名单 / 会话 / 奖品等数据文件统一放在插件数据目录
     if (!m_dataDir.isEmpty())
@@ -319,8 +321,8 @@ SortitionMainWindow::SortitionMainWindow(ISortitionKernel *kernel,
                           QStringLiteral("历史"));
     m_sidebar->addFooterItem(QStringLiteral(":/sortition/icons/settings.svg"),
                              QStringLiteral("设置"));
-    connect(m_sidebar, &NavSideBar::itemActivated,
-            this, &SortitionMainWindow::onSidebarItemActivated);
+    connect(m_sidebar, &NavSideBar::itemActivated, this,
+            &SortitionMainWindow::onSidebarItemActivated);
     m_sidebar->connectStack(m_stack);
 
     // 载入持久化的名单档案与会话，并结合 WECore 配置恢复上次使用状态
@@ -337,7 +339,7 @@ SortitionMainWindow::SortitionMainWindow(ISortitionKernel *kernel,
 
     const bool restore =
         m_sortitionConfig &&
-        m_sortitionConfig->getValue(QStringLiteral("restoreSession")).toBool();
+                         m_sortitionConfig->getValue(QStringLiteral("restoreSession")).toBool();
     if (restore) {
         // 恢复上次打开的全部会话标签（openSessionIds），并激活上次使用的那个
         const QVariantList opened =
@@ -352,8 +354,8 @@ SortitionMainWindow::SortitionMainWindow(ISortitionKernel *kernel,
         }
         if (!restored.isEmpty()) {
             const QString activeId = m_meta.value("sessionId").toString();
-            const QString target = restored.contains(activeId) ? activeId
-                                                               : restored.first();
+            const QString target =
+                restored.contains(activeId) ? activeId : restored.first();
             selectSessionById(target);
             scheduleStartupMode();
             return;
@@ -390,43 +392,48 @@ QWidget *SortitionMainWindow::buildRosterPage() {
     topBar->addWidget(m_rosterNameEdit);
 
     auto *newRosterButton = new QPushButton(QStringLiteral("新建名单"), page);
-    connect(newRosterButton, &QPushButton::clicked,
-            this, &SortitionMainWindow::onNewRoster);
+    connect(newRosterButton, &QPushButton::clicked, this,
+            &SortitionMainWindow::onNewRoster);
     topBar->addWidget(newRosterButton);
     auto *delRosterButton = new QPushButton(QStringLiteral("删除名单"), page);
-    connect(delRosterButton, &QPushButton::clicked,
-            this, &SortitionMainWindow::onDeleteRoster);
+    connect(delRosterButton, &QPushButton::clicked, this,
+            &SortitionMainWindow::onDeleteRoster);
     topBar->addWidget(delRosterButton);
-    auto *importRosterButton = new QPushButton(QStringLiteral("从统一名单导入"), page);
-    connect(importRosterButton, &QPushButton::clicked,
-            this, &SortitionMainWindow::onImportSharedRoster);
+    auto *importRosterButton =
+        new QPushButton(QStringLiteral("从统一名单导入"), page);
+    connect(importRosterButton, &QPushButton::clicked, this,
+            &SortitionMainWindow::onImportSharedRoster);
     topBar->addWidget(importRosterButton);
-    auto *exportRosterButton = new QPushButton(QStringLiteral("导出到统一名单"), page);
-    connect(exportRosterButton, &QPushButton::clicked,
-            this, &SortitionMainWindow::onExportSharedRoster);
+    auto *exportRosterButton =
+        new QPushButton(QStringLiteral("导出到统一名单"), page);
+    connect(exportRosterButton, &QPushButton::clicked, this,
+            &SortitionMainWindow::onExportSharedRoster);
     topBar->addWidget(exportRosterButton);
     topBar->addStretch(1);
     auto *saveRosterButton = new QPushButton(QStringLiteral("保存名单"), page);
     saveRosterButton->setObjectName(QStringLiteral("primaryButton"));
-    connect(saveRosterButton, &QPushButton::clicked,
-            this, &SortitionMainWindow::onSaveRoster);
+    connect(saveRosterButton, &QPushButton::clicked, this,
+            &SortitionMainWindow::onSaveRoster);
     topBar->addWidget(saveRosterButton);
     lay->addLayout(topBar);
 
-    lay->addWidget(new QLabel(
-        QStringLiteral("双击表头可整列批量编辑（每行一条，支持整段粘贴）；双击单元格可编辑单个格子"),
-        page));
+    lay->addWidget(
+        new QLabel(QStringLiteral("双击表头可整列批量编辑（每行一条，支持整段粘贴"
+                                  "）；双击单元格可编辑单个格子"),
+                   page));
 
     // 主体：姓名 / 分组 / 权重表格（可直接编辑）
     m_weightTable = new QTableWidget(0, 3, page);
     m_weightTable->setHorizontalHeaderLabels(
         {QStringLiteral("姓名"), QStringLiteral("分组"), QStringLiteral("权重")});
-    m_weightTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    m_weightTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    m_weightTable->horizontalHeader()->setSectionResizeMode(0,
+                                                            QHeaderView::Stretch);
+    m_weightTable->horizontalHeader()->setSectionResizeMode(1,
+                                                            QHeaderView::Stretch);
     m_weightTable->horizontalHeader()->setSectionsClickable(true);
     m_weightTable->setWordWrap(false);
-    m_weightTable->setToolTip(
-        QStringLiteral("双击表头整列批量编辑；双击单元格编辑单个格子，改完点“保存名单”生效"));
+    m_weightTable->setToolTip(QStringLiteral(
+        "双击表头整列批量编辑；双击单元格编辑单个格子，改完点“保存名单”生效"));
     // 表头双击 = 该列批量编辑
     connect(m_weightTable->horizontalHeader(), &QHeaderView::sectionDoubleClicked,
             this, &SortitionMainWindow::onRosterHeaderDoubleClicked);
@@ -445,40 +452,41 @@ QWidget *SortitionMainWindow::buildRosterPage() {
 QWidget *SortitionMainWindow::buildDrawPage() {
     m_sessionTabs = new SessionTabs(&m_store, this);
 
-    connect(m_sessionTabs, &SessionTabs::statusMessage, this, [this](const QString &msg) {
-        m_statusLabel->setText(msg);
-    });
-    connect(m_sessionTabs, &SessionTabs::activeSessionChanged,
-            this, [this](const QString &id) {
+    connect(m_sessionTabs, &SessionTabs::statusMessage, this,
+            [this](const QString &msg) { m_statusLabel->setText(msg); });
+    connect(m_sessionTabs, &SessionTabs::activeSessionChanged, this,
+            [this](const QString &id) {
                 if (id.isEmpty())
-                    return;
+            return;
                 // 奖品页 / 分份页名单下拉跟随当前会话名单
                 refreshAuxRosterCombos();
-            });
+    });
     // 编辑名单：切换到名单页并选中对应档案（方案 A：模型无损）
-    connect(m_sessionTabs, &SessionTabs::editRosterRequested,
-            this, [this](const QString &rosterId) {
+    connect(m_sessionTabs, &SessionTabs::editRosterRequested, this,
+            [this](const QString &rosterId) {
                 m_sidebar->setCurrentIndex(0);
-                if (!rosterId.isEmpty()) {
+        if (!rosterId.isEmpty()) {
                     const SrtRoster *r = m_store.rosterById(rosterId);
-                    if (r) {
+            if (r) {
                         const int idx = m_store.rosterIndexByName(r->name);
-                        if (idx >= 0)
-                            m_rosterCombo->setCurrentIndex(idx + 1); // 触发 onSelectRoster
-                    }
-                }
-                m_weightTable->setFocus();
-            });
-    connect(m_sessionTabs, &SessionTabs::requestMiniWindow,
-            this, &SortitionMainWindow::onRequestMiniWindow);
-    connect(m_sessionTabs, &SessionTabs::requestFloatingBall,
-            this, &SortitionMainWindow::onRequestFloatingBall);
+                if (idx >= 0)
+                            m_rosterCombo->setCurrentIndex(idx +
+                                                   1); // 触发 onSelectRoster
+            }
+        }
+        m_weightTable->setFocus();
+    });
+    connect(m_sessionTabs, &SessionTabs::requestMiniWindow, this,
+            &SortitionMainWindow::onRequestMiniWindow);
+    connect(m_sessionTabs, &SessionTabs::requestFloatingBall, this,
+            &SortitionMainWindow::onRequestFloatingBall);
     return m_sessionTabs;
 }
 
 // 小窗模式：与主界面/悬浮球互斥，进入时隐藏主界面
 void SortitionMainWindow::onRequestMiniWindow(const QString &sessionId) {
-    SessionTabPage *page = m_sessionTabs ? m_sessionTabs->pageById(sessionId) : nullptr;
+    SessionTabPage *page =
+        m_sessionTabs ? m_sessionTabs->pageById(sessionId) : nullptr;
     if (!page)
         return;
     if (m_miniWindow) {
@@ -500,14 +508,12 @@ void SortitionMainWindow::onRequestMiniWindow(const QString &sessionId) {
     // 小窗“返回”关闭后恢复主界面
     connect(w, &QDialog::finished, this, [this](int) { showMainWindow(); });
     // 小窗“关闭”按钮：只退出小窗，不退出程序；主界面由 finished 信号恢复
-    connect(w, &MiniWindow::quitRequested, this, [w]() {
-        w->close();
-    });
+    connect(w, &MiniWindow::quitRequested, this, [w]() { w->close(); });
     w->show();
 }
 
-// 悬浮球位置：WMetaDocument 经 QJsonValue::fromVariant 序列化，QPoint 无法往返，
-// 故拆成两个 int 键保存。
+// 悬浮球位置：WMetaDocument 经 QJsonValue::fromVariant 序列化，QPoint
+// 无法往返， 故拆成两个 int 键保存。
 void SortitionMainWindow::saveFloatingBallPos(const QPoint &pos) {
     m_meta.setValue(QStringLiteral("floatingBallX"), pos.x());
     m_meta.setValue(QStringLiteral("floatingBallY"), pos.y());
@@ -524,7 +530,8 @@ QPoint SortitionMainWindow::floatingBallPos() const {
 
 // 悬浮球模式（去动画）；位置持久化到 sortition_meta.json，与主界面/小窗互斥
 void SortitionMainWindow::onRequestFloatingBall(const QString &sessionId) {
-    SessionTabPage *page = m_sessionTabs ? m_sessionTabs->pageById(sessionId) : nullptr;
+    SessionTabPage *page =
+        m_sessionTabs ? m_sessionTabs->pageById(sessionId) : nullptr;
     if (!page)
         return;
     if (m_floatingBall) {
@@ -560,19 +567,13 @@ void SortitionMainWindow::showMainWindow() {
 }
 
 // 框架选举结果：非主控件时本窗口完全不显示（否则会和真正的主控件窗口并存）
-void SortitionMainWindow::setMainWidget(bool value) {
-    m_isMainWidget = value;
-}
-
-
+void SortitionMainWindow::setMainWidget(bool value) { m_isMainWidget = value; }
 
 // URL 快捷方式入口：按 mode 进入三种窗口形态。内嵌在外壳中时主窗口不独立
 // 显示（showMainWindow 会安全地 no-op），小窗/悬浮球仍可直接打开。
 void SortitionMainWindow::showFromUrl(const QUrl &url) {
-    const QString mode = QUrlQuery(url)
-                             .queryItemValue(QStringLiteral("mode"))
-                             .trimmed()
-                             .toLower();
+    const QString mode =
+        QUrlQuery(url).queryItemValue(QStringLiteral("mode")).trimmed().toLower();
     const QString id =
         m_sessionTabs ? m_sessionTabs->activeSessionId() : QString();
 
@@ -590,7 +591,8 @@ void SortitionMainWindow::showFromUrl(const QUrl &url) {
 }
 
 // 延后一个事件循环再应用：宿主的 show() 在主窗口构造之后调用，
-// 若此处立即进入小窗/悬浮球并 hide()，会被随后的 show() 重新显示，故必须等 show() 之后再执行。
+// 若此处立即进入小窗/悬浮球并 hide()，会被随后的 show() 重新显示，故必须等
+// show() 之后再执行。
 void SortitionMainWindow::scheduleStartupMode() {
     QTimer::singleShot(0, this, [this]() { applyStartupMode(); });
 }
@@ -658,12 +660,12 @@ QWidget *SortitionMainWindow::buildPrizePage() {
             this, &SortitionMainWindow::onSelectPrizeList);
     listRow->addWidget(m_prizeListCombo, 1);
     auto *newListButton = new QPushButton(QStringLiteral("新建"), inv);
-    connect(newListButton, &QPushButton::clicked,
-            this, &SortitionMainWindow::onNewPrizeList);
+    connect(newListButton, &QPushButton::clicked, this,
+            &SortitionMainWindow::onNewPrizeList);
     listRow->addWidget(newListButton);
     auto *delListButton = new QPushButton(QStringLiteral("删除"), inv);
-    connect(delListButton, &QPushButton::clicked,
-            this, &SortitionMainWindow::onDeletePrizeList);
+    connect(delListButton, &QPushButton::clicked, this,
+            &SortitionMainWindow::onDeletePrizeList);
     listRow->addWidget(delListButton);
     iv->addLayout(listRow);
 
@@ -671,24 +673,25 @@ QWidget *SortitionMainWindow::buildPrizePage() {
     auto *rosterRow = new QHBoxLayout;
     rosterRow->addWidget(new QLabel(QStringLiteral("中奖名单"), inv));
     m_prizeRosterCombo = new QComboBox(inv);
-    m_prizeRosterCombo->setToolTip(QStringLiteral("选择中奖者将从哪个名单中抽取"));
+    m_prizeRosterCombo->setToolTip(
+        QStringLiteral("选择中奖者将从哪个名单中抽取"));
     rosterRow->addWidget(m_prizeRosterCombo, 1);
     iv->addLayout(rosterRow);
 
     m_prizeTable = new QTableWidget(0, 4, inv);
-    m_prizeTable->setHorizontalHeaderLabels({QStringLiteral("名称"),
-                                             QStringLiteral("权重"),
-                                             QStringLiteral("初始库存"),
-                                             QStringLiteral("本次剩余")});
+    m_prizeTable->setHorizontalHeaderLabels(
+        {QStringLiteral("名称"), QStringLiteral("权重"),
+         QStringLiteral("初始库存"), QStringLiteral("本次剩余")});
     m_prizeTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     m_prizeTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_prizeTable->setSelectionMode(QAbstractItemView::SingleSelection);
-    m_prizeTable->setToolTip(QStringLiteral(
-        "「初始库存」为模板库定义，抽取不会改动它；\n「本次剩余」是本次运行的可用库存，可随时点“重置库存”恢复"));
+    m_prizeTable->setToolTip(
+        QStringLiteral("「初始库存」为模板库定义，抽取不会改动它；\n「本次剩余」"
+                       "是本次运行的可用库存，可随时点“重置库存”恢复"));
     iv->addWidget(m_prizeTable);
     // 编辑“初始库存”即视为该奖品本次库存重置为新值
-    connect(m_prizeTable, &QTableWidget::itemChanged,
-            this, &SortitionMainWindow::onPrizeTableItemChanged);
+    connect(m_prizeTable, &QTableWidget::itemChanged, this,
+            &SortitionMainWindow::onPrizeTableItemChanged);
 
     // 底部控制区：数量一行，四个操作按钮一行水平等宽排列
     auto *countRow = new QHBoxLayout;
@@ -705,27 +708,31 @@ QWidget *SortitionMainWindow::buildPrizePage() {
     auto *stockRow = new QHBoxLayout;
     stockRow->setSpacing(6);
     auto *resetStockButton = new QPushButton(QStringLiteral("重置库存"), inv);
-    resetStockButton->setToolTip(QStringLiteral("把“本次剩余”恢复为模板库的初始库存"));
-    connect(resetStockButton, &QPushButton::clicked,
-            this, &SortitionMainWindow::onResetPrizeStock);
+    resetStockButton->setToolTip(
+        QStringLiteral("把“本次剩余”恢复为模板库的初始库存"));
+    connect(resetStockButton, &QPushButton::clicked, this,
+            &SortitionMainWindow::onResetPrizeStock);
     stockRow->addWidget(resetStockButton, 1);
     auto *tplStockButton = new QPushButton(QStringLiteral("另存为模板库"), inv);
-    tplStockButton->setToolTip(
-        QStringLiteral("以当前“本次剩余”作为初始库存，新建一份模板库清单（不改动原清单）"));
-    connect(tplStockButton, &QPushButton::clicked,
-            this, &SortitionMainWindow::onSetStockAsTemplate);
+    tplStockButton->setToolTip(QStringLiteral(
+        "以当前“本次剩余”作为初始库存，新建一份模板库清单（不改动原清单）"));
+    connect(tplStockButton, &QPushButton::clicked, this,
+            &SortitionMainWindow::onSetStockAsTemplate);
     stockRow->addWidget(tplStockButton, 1);
     auto *addPrizeButton = new QPushButton(QStringLiteral("添加奖品"), inv);
-    connect(addPrizeButton, &QPushButton::clicked, this, &SortitionMainWindow::onAddPrizeRow);
+    connect(addPrizeButton, &QPushButton::clicked, this,
+            &SortitionMainWindow::onAddPrizeRow);
     stockRow->addWidget(addPrizeButton, 1);
     auto *delPrizeButton = new QPushButton(QStringLiteral("删除奖品"), inv);
-    connect(delPrizeButton, &QPushButton::clicked,
-            this, &SortitionMainWindow::onDeletePrizeRow);
+    connect(delPrizeButton, &QPushButton::clicked, this,
+            &SortitionMainWindow::onDeletePrizeRow);
     stockRow->addWidget(delPrizeButton, 1);
     iv->addLayout(stockRow);
 
     auto *invHint = new QLabel(
-        QStringLiteral("清单为“模板库”，抽取只扣减本次剩余库存，不会改动模板库。"), inv);
+        QStringLiteral(
+            "清单为“模板库”，抽取只扣减本次剩余库存，不会改动模板库。"),
+        inv);
     invHint->setWordWrap(true);
     invHint->setStyleSheet(QStringLiteral("color:#888888;"));
     iv->addWidget(invHint);
@@ -747,8 +754,8 @@ QWidget *SortitionMainWindow::buildPrizePage() {
     bl->addStretch(1);
     auto *drawPrizeButton = new QPushButton(QStringLiteral("抽取奖品"), bar);
     drawPrizeButton->setObjectName(QStringLiteral("primaryButton"));
-    connect(drawPrizeButton, &QPushButton::clicked,
-            this, &SortitionMainWindow::onDrawPrizes);
+    connect(drawPrizeButton, &QPushButton::clicked, this,
+            &SortitionMainWindow::onDrawPrizes);
     bl->addWidget(drawPrizeButton);
     rv->addWidget(bar);
 
@@ -832,15 +839,15 @@ QWidget *SortitionMainWindow::buildPortionPage() {
     bl->addStretch(1);
     auto *runButton = new QPushButton(QStringLiteral("执行分份"), bar);
     runButton->setObjectName(QStringLiteral("primaryButton"));
-    connect(runButton, &QPushButton::clicked,
-            this, &SortitionMainWindow::onRunPortionDemo);
+    connect(runButton, &QPushButton::clicked, this,
+            &SortitionMainWindow::onRunPortionDemo);
     bl->addWidget(runButton);
     rv->addWidget(bar);
 
-    connect(m_portionModeCombo, &QComboBox::currentIndexChanged,
-            this, &SortitionMainWindow::updatePortionControls);
-    connect(m_portionRosterCombo, &QComboBox::currentIndexChanged,
-            this, &SortitionMainWindow::updatePortionControls);
+    connect(m_portionModeCombo, &QComboBox::currentIndexChanged, this,
+            &SortitionMainWindow::updatePortionControls);
+    connect(m_portionRosterCombo, &QComboBox::currentIndexChanged, this,
+            &SortitionMainWindow::updatePortionControls);
 
     lay->addWidget(right, 1);
     return page;
@@ -862,8 +869,8 @@ QWidget *SortitionMainWindow::buildHistoryPage() {
     bl->addWidget(new QLabel(QStringLiteral("历史记录"), bar));
     bl->addStretch(1);
     auto *historyBtn = new QPushButton(QStringLiteral("清空"), bar);
-    connect(historyBtn, &QPushButton::clicked,
-            this, &SortitionMainWindow::onClearHistory);
+    connect(historyBtn, &QPushButton::clicked, this,
+            &SortitionMainWindow::onClearHistory);
     bl->addWidget(historyBtn);
     lay->addWidget(bar);
 
@@ -899,57 +906,62 @@ void SortitionMainWindow::initSortitionConfig() {
     m_sortitionTemplate = new WConfigTemplate;
     m_sortitionTemplate->addSelect(
         "", "mode",
-        WConfigItemInfo().defaultValue("random")
+        WConfigItemInfo()
+            .defaultValue("random")
             .displayName(QStringLiteral("默认抽取模式"))
-            .options(QStringList() << "random" << "fair" << "weighted" << "group"));
-    m_sortitionTemplate->addInt(
-        "", "drawCount",
-        WConfigItemInfo().defaultValue(3).displayName(QStringLiteral("抽取人数 / 组数")));
-    m_sortitionTemplate->addInt(
-        "", "perGroup",
-        WConfigItemInfo().defaultValue(5).displayName(QStringLiteral("每组人数")));
-    m_sortitionTemplate->addInt(
-        "", "prizeCount",
-        WConfigItemInfo().defaultValue(1).displayName(QStringLiteral("抽取奖品数量")));
+            .options(QStringList()
+                                                                                                     << "random" << "fair" << "weighted" << "group"));
+    m_sortitionTemplate->addInt("", "drawCount",
+                                WConfigItemInfo().defaultValue(3).displayName(
+                                    QStringLiteral("抽取人数 / 组数")));
+    m_sortitionTemplate->addInt("", "perGroup",
+                                WConfigItemInfo().defaultValue(5).displayName(
+                                    QStringLiteral("每组人数")));
+    m_sortitionTemplate->addInt("", "prizeCount",
+                                WConfigItemInfo().defaultValue(1).displayName(
+                                    QStringLiteral("抽取奖品数量")));
     m_sortitionTemplate->addDouble(
         "", "portionTotal",
-        WConfigItemInfo().defaultValue(100.0).decimalPlaces(3)
-            .displayName(QStringLiteral("分份总数")));
-    m_sortitionTemplate->addInt(
-        "", "portionCount",
-        WConfigItemInfo().defaultValue(5).displayName(QStringLiteral("分份份数")));
+        WConfigItemInfo().defaultValue(100.0).decimalPlaces(3).displayName(
+            QStringLiteral("分份总数")));
+    m_sortitionTemplate->addInt("", "portionCount",
+                                WConfigItemInfo().defaultValue(5).displayName(
+                                    QStringLiteral("分份份数")));
     m_sortitionTemplate->addDouble(
         "", "portionUnit",
-        WConfigItemInfo().defaultValue(2.5).decimalPlaces(3)
-            .displayName(QStringLiteral("分份最小单位")));
-    m_sortitionTemplate->addBool(
-        "", "restoreSession",
-        WConfigItemInfo().defaultValue(true)
-            .displayName(QStringLiteral("启动时恢复上次会话")));
-    m_sortitionTemplate->addBool(
-        "", "saveGeometry",
-        WConfigItemInfo().defaultValue(true)
-            .displayName(QStringLiteral("退出时保存窗口几何")));
+        WConfigItemInfo().defaultValue(2.5).decimalPlaces(3).displayName(
+            QStringLiteral("分份最小单位")));
+    m_sortitionTemplate->addBool("", "restoreSession",
+                                 WConfigItemInfo().defaultValue(true).displayName(
+                                     QStringLiteral("启动时恢复上次会话")));
+    m_sortitionTemplate->addBool("", "saveGeometry",
+                                 WConfigItemInfo().defaultValue(true).displayName(
+                                     QStringLiteral("退出时保存窗口几何")));
     m_sortitionTemplate->addSelect(
         "", "startupPage",
-        WConfigItemInfo().defaultValue(QStringLiteral("名单与权重"))
+        WConfigItemInfo()
+            .defaultValue(QStringLiteral("名单与权重"))
             .displayName(QStringLiteral("默认启动界面"))
             .description(QStringLiteral("打开程序时进入的页面"))
-            .options(QStringList() << QStringLiteral("名单与权重") << QStringLiteral("抽人")
-                                   << QStringLiteral("抽奖品") << QStringLiteral("分份")
-                                   << QStringLiteral("历史")));
+            .options(QStringList()
+                                                                                                                                                                             << QStringLiteral("名单与权重") << QStringLiteral("抽人")
+                                                                                                                                                                                           << QStringLiteral("抽奖品") << QStringLiteral("分份")
+                                                                                                                                                                                           << QStringLiteral("历史")));
     m_sortitionTemplate->addSelect(
         "", "startupMode",
-        WConfigItemInfo().defaultValue(QStringLiteral("主窗口"))
+        WConfigItemInfo()
+            .defaultValue(QStringLiteral("主窗口"))
             .displayName(QStringLiteral("启动窗口"))
-            .description(QStringLiteral("仅当默认启动界面为“抽人”时，小窗/悬浮球才自动生效"))
-            .options(QStringList() << QStringLiteral("主窗口") << QStringLiteral("小窗")
-                                   << QStringLiteral("悬浮球")));
+            .description(QStringLiteral(
+                                                                                                                         "仅当默认启动界面为“抽人”时，小窗/悬浮球才自动生效"))
+            .options(QStringList()
+                                                                                                                                                                                                  << QStringLiteral("主窗口") << QStringLiteral("小窗")
+                                                                                                                                                                                                                << QStringLiteral("悬浮球")));
     m_sortitionTemplate->setViewerMeta("", QStringLiteral("Sortition"),
                                        QStringLiteral("抽签工具设置"));
-    // 「关于」页：容器型 display 项，具体内容由设置控件填装（见 buildSettingsPage）。
-    m_sortitionTemplate->addCustom("About", "Content",
-                                   QStringLiteral("display"));
+    // 「关于」页：容器型 display 项，具体内容由设置控件填装（见
+    // buildSettingsPage）。
+    m_sortitionTemplate->addCustom("About", "Content", QStringLiteral("display"));
     m_sortitionTemplate->setViewerMeta("About", QStringLiteral("关于"),
                                        QStringLiteral("版本、作者与项目主页"));
 
@@ -958,8 +970,8 @@ void SortitionMainWindow::initSortitionConfig() {
     // ClassSuite 中只显示本插件自己的设置。
     if (m_standalone) {
         WCoreSettings::buildTemplate(*m_sortitionTemplate);
-        we::style::WStyle::buildTemplate(
-            *m_sortitionTemplate, QString::fromLatin1(Config::Style));
+        we::style::WStyle::buildTemplate(*m_sortitionTemplate,
+                                         QString::fromLatin1(Config::Style));
     }
 
     m_sortitionConfig = new WConfig;
@@ -973,7 +985,8 @@ void SortitionMainWindow::initSortitionConfig() {
     m_config = we::WE::inst()->getWEClass()->configManager();
 }
 
-// 内嵌设置页：把 WECore 的 WConfigWidget 作为普通控件放进内容堆栈（不再新开窗口）
+// 内嵌设置页：把 WECore 的 WConfigWidget
+// 作为普通控件放进内容堆栈（不再新开窗口）
 QWidget *SortitionMainWindow::buildSettingsPage() {
     using namespace we::config;
 
@@ -1010,27 +1023,25 @@ QWidget *SortitionMainWindow::buildSettingsPage() {
         }
         // 协议号改动立即生效：重新注册系统协议并刷新内部分发器
         if (auto *urlScheme = we::WE::inst()->getWEClass()->urlScheme()) {
-            const QVariantMap root =
-                m_config->document()->toVariant().toMap();
+            const QVariantMap root = m_config->document()->toVariant().toMap();
             const QString schemePath =
                 we::config::WCoreSettings::path(Config::UrlScheme);
             const QString value =
                 (root.contains(schemePath)
-                     ? root.value(schemePath)
-                     : root.value(QString::fromLatin1(Config::UrlScheme)))
-                    .toString()
-                    .trimmed();
-            if (!value.isEmpty() &&
-                value.compare(urlScheme->instanceScheme(), Qt::CaseInsensitive) !=
-                    0) {
+                                       ? root.value(schemePath)
+                                       : root.value(QString::fromLatin1(Config::UrlScheme)))
+                                      .toString()
+                                      .trimmed();
+            if (!value.isEmpty() && value.compare(urlScheme->instanceScheme(),
+                                                  Qt::CaseInsensitive) != 0) {
                 QString error;
                 if (!urlScheme->setInstanceScheme(value, &error))
-                    QMessageBox::warning(this, QStringLiteral("通信协议号"),
-                                         error);
+                    QMessageBox::warning(this, QStringLiteral("通信协议号"), error);
             }
         }
     });
-    // 取消：内嵌模式下 WConfigWidget 会 close() 隐藏自身，这里重新显示以保持页面可见
+    // 取消：内嵌模式下 WConfigWidget 会 close()
+    // 隐藏自身，这里重新显示以保持页面可见
     connect(m_settingsWidget, &QDialog::rejected, this, [this] {
         if (m_settingsWidget)
             m_settingsWidget->show();
@@ -1049,7 +1060,7 @@ we::config::WConfigGroupLayoutBuilder sortitionGroupGrid() {
         int row = 0;
         for (const auto &member : std::as_const(group->groupSpec()->members)) {
             if (we::config::WConfigItemWidget *item =
-                    group->memberWidget(member.first))
+                group->memberWidget(member.first))
                 grid->addWidget(item, row++, 0);
         }
         grid->setColumnStretch(0, 1);
@@ -1129,8 +1140,9 @@ void SortitionMainWindow::onNewRoster() {
 void SortitionMainWindow::onDeleteRoster() {
     const int idx = m_rosterCombo->currentIndex();
     if (idx <= 0) {
-        QMessageBox::information(this, QStringLiteral("删除名单"),
-                                 QStringLiteral("请先在下拉框中选择一个已保存的名单档案。"));
+        QMessageBox::information(
+            this, QStringLiteral("删除名单"),
+            QStringLiteral("请先在下拉框中选择一个已保存的名单档案。"));
         return;
     }
     const SrtRoster roster = m_store.rosters().at(idx - 1);
@@ -1140,13 +1152,15 @@ void SortitionMainWindow::onDeleteRoster() {
         if (s.rosterIds.contains(roster.id))
             ++refs;
 
-    QString msg = QStringLiteral("确定删除名单“%1”吗？此操作不可撤销。").arg(roster.name);
+    QString msg =
+        QStringLiteral("确定删除名单“%1”吗？此操作不可撤销。").arg(roster.name);
     if (refs > 0)
-        msg += QStringLiteral("\n\n有 %1 个会话引用了该名单，删除后这些会话将回退到首个名单。")
+        msg += QStringLiteral(
+                   "\n\n有 %1 个会话引用了该名单，删除后这些会话将回退到首个名单。")
                    .arg(refs);
     if (QMessageBox::question(this, QStringLiteral("删除名单"), msg,
-                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
-        != QMessageBox::Yes)
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes)
         return;
 
     m_store.removeRoster(roster.id);
@@ -1179,8 +1193,8 @@ void SortitionMainWindow::refreshAuxRosterCombos() {
 
     const QString activeRosterId =
         (m_sessionTabs && m_sessionTabs->activePage())
-            ? m_sessionTabs->activePage()->session().rosterIds.value(0)
-            : QString();
+                                       ? m_sessionTabs->activePage()->session().rosterIds.value(0)
+                                       : QString();
 
     // 奖品页：默认跟随当前会话名单（无则首个名单）
     {
@@ -1190,7 +1204,8 @@ void SortitionMainWindow::refreshAuxRosterCombos() {
         m_prizeRosterCombo->addItem(QStringLiteral("（不使用名单）"), QString());
         for (const SrtRoster &r : m_store.rosters())
             m_prizeRosterCombo->addItem(
-                QStringLiteral("%1（%2人）").arg(r.name).arg(r.entrants.size()), r.id);
+                QStringLiteral("%1（%2人）").arg(r.name).arg(r.entrants.size()),
+                r.id);
         int idx = m_prizeRosterCombo->findData(prev);
         if (idx <= 0 && !activeRosterId.isEmpty())
             idx = m_prizeRosterCombo->findData(activeRosterId);
@@ -1208,7 +1223,8 @@ void SortitionMainWindow::refreshAuxRosterCombos() {
         m_portionRosterCombo->addItem(QStringLiteral("（不使用名单）"), QString());
         for (const SrtRoster &r : m_store.rosters())
             m_portionRosterCombo->addItem(
-                QStringLiteral("%1（%2人）").arg(r.name).arg(r.entrants.size()), r.id);
+                QStringLiteral("%1（%2人）").arg(r.name).arg(r.entrants.size()),
+                r.id);
         int idx = m_portionRosterCombo->findData(prev);
         if (idx < 0)
             idx = 0;
@@ -1238,9 +1254,12 @@ void SortitionMainWindow::onRosterHeaderDoubleClicked(int column) {
         lines.append(item ? item->text() : QString());
     }
     editor->setPlainText(lines.join(QChar('\n')));
-    editor->setToolTip(column == 0
-        ? QStringLiteral("每行一个姓名，行数即人数；Ctrl+Enter 或点击别处提交，Esc 取消")
-        : QStringLiteral("每行对应一行的内容；Ctrl+Enter 或点击别处提交，Esc 取消"));
+    editor->setToolTip(
+        column == 0
+            ? QStringLiteral(
+                  "每行一个姓名，行数即人数；Ctrl+Enter 或点击别处提交，Esc 取消")
+            : QStringLiteral(
+                  "每行对应一行的内容；Ctrl+Enter 或点击别处提交，Esc 取消"));
     editor->setStyleSheet(QStringLiteral(
         "QPlainTextEdit{background:#FFFFFF;border:2px solid #0078D4;"
         "font:12px \"Microsoft YaHei\";padding:2px;}"));
@@ -1273,8 +1292,8 @@ void SortitionMainWindow::finishRosterColumnEdit(bool commit) {
     if (!commit)
         return;
 
-    QStringList lines = text.split(
-        QRegularExpression(QStringLiteral("[\\r\\n]")));
+    static const QRegularExpression lineBreak(QStringLiteral("[\\r\\n]"));
+    QStringList lines = text.split(lineBreak);
     if (column == 0) {
         // 姓名列：整列替换，空行忽略（行数即人数，与快捷录入一致）
         QStringList cleaned;
@@ -1375,8 +1394,7 @@ void SortitionMainWindow::onSaveRoster() {
     // 若此时仍为“未保存”状态会误弹确认框
     markRosterClean();
     refreshRosterCombo();
-    m_rosterCombo->setCurrentIndex(
-        m_store.rosterIndexByName(roster.name) + 1);
+    m_rosterCombo->setCurrentIndex(m_store.rosterIndexByName(roster.name) + 1);
     m_statusLabel->setText(QStringLiteral("已保存名单“%1”（%2 人）")
                                .arg(roster.name)
                                .arg(roster.entrants.size()));
@@ -1386,17 +1404,18 @@ void SortitionMainWindow::onSaveRoster() {
 void SortitionMainWindow::onImportSharedRoster() {
     QList<rt::Roster> rosters;
     if (!rt::RosterStore::loadAll(rosters) || rosters.isEmpty()) {
-        QMessageBox::information(this, QStringLiteral("提示"),
-                                 QStringLiteral("统一名单为空或尚未创建，请先在「名单」插件中维护。"));
+        QMessageBox::information(
+            this, QStringLiteral("提示"),
+            QStringLiteral("统一名单为空或尚未创建，请先在「名单」插件中维护。"));
         return;
     }
     QStringList names;
     for (const rt::Roster &r : std::as_const(rosters))
         names.append(r.name.trimmed().isEmpty() ? r.id : r.name);
     bool ok = false;
-    const QString choice = QInputDialog::getItem(
-        this, QStringLiteral("选择统一名单"), QStringLiteral("名单："), names, 0,
-        false, &ok);
+    const QString choice =
+        QInputDialog::getItem(this, QStringLiteral("选择统一名单"),
+                                                 QStringLiteral("名单："), names, 0, false, &ok);
     if (!ok)
         return;
     rt::Roster roster = rosters.at(names.indexOf(choice));
@@ -1454,9 +1473,10 @@ void SortitionMainWindow::onImportSharedRoster() {
 
     populateRosterTable();
     m_rosterTableDirty = true;
-    m_statusLabel->setText(QStringLiteral("已从统一名单导入：新增 %1 人，更新 %2 人（记得保存名单）")
-                               .arg(added)
-                               .arg(updated));
+    m_statusLabel->setText(
+        QStringLiteral("已从统一名单导入：新增 %1 人，更新 %2 人（记得保存名单）")
+            .arg(added)
+            .arg(updated));
 }
 
 // 导出到统一名单：按 id 合并（保留对方已有字段），不清空对方数据
@@ -1467,8 +1487,8 @@ void SortitionMainWindow::onExportSharedRoster() {
     rt::RosterStore::loadAll(rosters);
 
     // 目标名单：可选已有名单，也可直接输入新名称
-    QString defaultName = rosters.isEmpty() ? QStringLiteral("统一名单")
-                                            : rosters.first().name;
+    QString defaultName =
+        rosters.isEmpty() ? QStringLiteral("统一名单") : rosters.first().name;
     QStringList names;
     for (const rt::Roster &r : std::as_const(rosters))
         names.append(r.name);
@@ -1480,9 +1500,11 @@ void SortitionMainWindow::onExportSharedRoster() {
         defaultIndex = 0;
     }
     bool ok = false;
-    const QString target = QInputDialog::getItem(this, QStringLiteral("导出到统一名单"),
-                                                 QStringLiteral("目标名单（可选已有或输入新名称）："),
-                                                 names, defaultIndex, true, &ok)
+    const QString target =
+        QInputDialog::getItem(
+                               this, QStringLiteral("导出到统一名单"),
+                               QStringLiteral("目标名单（可选已有或输入新名称）："), names,
+                               defaultIndex, true, &ok)
                                .trimmed();
     if (!ok || target.isEmpty())
         return;
@@ -1542,10 +1564,11 @@ void SortitionMainWindow::onExportSharedRoster() {
 
 void SortitionMainWindow::refreshStatus() {
     auto *portion = m_kernel->portionStrategies();
-    m_statusLabel->setText(
-        QStringLiteral("Sortition 抽签已加载。"/*内核扩展点现状：分份策略注册 %1 项：%2"*/)
-            .arg(portion->count())
-            .arg(portion->keys().join(QStringLiteral(", "))));
+    Q_UNUSED(portion);
+    m_statusLabel->setText(QStringLiteral("Sortition 抽签已加载。"));
+    /*内核扩展点现状：分份策略注册
+         %1 项：%2") .arg(portion->count())
+         .arg(portion->keys().join(QStringLiteral(", "))));*/
 }
 
 void SortitionMainWindow::populateRosterTable() {
@@ -1558,7 +1581,8 @@ void SortitionMainWindow::populateRosterTable() {
         m_weightTable->insertRow(row);
         m_weightTable->setItem(row, 0, new QTableWidgetItem(e.name));
         m_weightTable->setItem(row, 1, new QTableWidgetItem(e.group));
-        m_weightTable->setItem(row, 2, new QTableWidgetItem(QString::number(e.baseWeight)));
+        m_weightTable->setItem(row, 2,
+                               new QTableWidgetItem(QString::number(e.baseWeight)));
     }
     m_weightTable->blockSignals(false);
 
@@ -1597,9 +1621,7 @@ void SortitionMainWindow::syncRosterFromTable() {
     }
 }
 
-void SortitionMainWindow::markRosterClean() {
-    m_rosterTableDirty = false;
-}
+void SortitionMainWindow::markRosterClean() { m_rosterTableDirty = false; }
 
 bool SortitionMainWindow::hasUnappliedRosterEdits() const {
     return m_rosterTableDirty;
@@ -1614,10 +1636,11 @@ bool SortitionMainWindow::confirmDiscardRosterEdits(const QString &action) {
         return true;
     return QMessageBox::question(
                this, QStringLiteral("未保存的修改"),
-               QStringLiteral("当前名单有未保存的修改，%1将丢弃这些修改，是否继续？")
+               QStringLiteral(
+                   "当前名单有未保存的修改，%1将丢弃这些修改，是否继续？")
                    .arg(action),
-               QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
-           == QMessageBox::Yes;
+               QMessageBox::Yes | QMessageBox::No,
+               QMessageBox::No) == QMessageBox::Yes;
 }
 
 void SortitionMainWindow::refreshHistoryList() {
@@ -1628,15 +1651,17 @@ void SortitionMainWindow::refreshHistoryList() {
     int persons = 0;
     for (int i = entries.size() - 1; i >= 0; --i) {
         const SrtHistoryEntry &e = entries.at(i);
-        const SrtSession *s = e.sessionId.isEmpty() ? nullptr : m_store.sessionById(e.sessionId);
+        const SrtSession *s =
+            e.sessionId.isEmpty() ? nullptr : m_store.sessionById(e.sessionId);
         const QString sessionName = s ? s->name : QStringLiteral("—");
 
         QString rosterName = QStringLiteral("临时名单");
         if (e.rosterId == QLatin1String("temp"))
             rosterName = QStringLiteral("（无名单）");
         else if (!e.rosterId.isEmpty())
-            rosterName = m_store.rosterById(e.rosterId) ? m_store.rosterById(e.rosterId)->name
-                                                        : QStringLiteral("（名单已删除）");
+            rosterName = m_store.rosterById(e.rosterId)
+                             ? m_store.rosterById(e.rosterId)->name
+                             : QStringLiteral("（名单已删除）");
 
         const QString modeStr = e.mode == QLatin1String("prize")
                                     ? QStringLiteral("抽奖品")
@@ -1660,12 +1685,12 @@ void SortitionMainWindow::onClearHistory() {
         m_statusLabel->setText(QStringLiteral("暂无历史记录可清空"));
         return;
     }
-    if (QMessageBox::question(
-            this, QStringLiteral("清空历史记录"),
-            QStringLiteral("将清空所有会话的历史记录（共 %1 批），此操作不可撤销。\n是否继续？")
-                .arg(count),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
-        != QMessageBox::Yes)
+    if (QMessageBox::question(this, QStringLiteral("清空历史记录"),
+                              QStringLiteral("将清空所有会话的历史记录（共 %1 "
+                                             "批），此操作不可撤销。\n是否继续？")
+                                  .arg(count),
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes)
         return;
     m_store.clearHistory();
     m_store.save();
@@ -1673,7 +1698,8 @@ void SortitionMainWindow::onClearHistory() {
     // 各会话页底部的“抽取历史/统计”也要同步，否则仍显示已删除的记录
     if (m_sessionTabs)
         m_sessionTabs->refreshAllHistoryViews();
-    m_statusLabel->setText(QStringLiteral("已清空历史记录（共 %1 批）").arg(count));
+    m_statusLabel->setText(
+        QStringLiteral("已清空历史记录（共 %1 批）").arg(count));
 }
 
 // ============================================================
@@ -1703,10 +1729,12 @@ void SortitionMainWindow::initPrizeLists() {
     refreshPrizeListCombo();
     if (!m_store.prizeLists().isEmpty()) {
         // 恢复上次使用的清单与数量（保留上一次的最后参数）
-        const QString lastId = m_meta.value(QStringLiteral("prizeListId")).toString();
+        const QString lastId =
+            m_meta.value(QStringLiteral("prizeListId")).toString();
         const SrtPrizeList *target =
             lastId.isEmpty() ? nullptr : m_store.prizeListById(lastId);
-        loadPrizeListIntoTable(target ? target->id : m_store.prizeLists().first().id);
+        loadPrizeListIntoTable(target ? target->id
+                                      : m_store.prizeLists().first().id);
     }
     if (m_prizeCountSpin) {
         const int lastCount = m_meta.value(QStringLiteral("prizeCount")).toInt();
@@ -1766,7 +1794,9 @@ QList<SrtPrize> SortitionMainWindow::prizesFromTable() const {
         SrtPrize p;
         p.id = nameItem->data(Qt::UserRole).toString();
         if (p.id.isEmpty())
-            p.id = QStringLiteral("PZ%1-%2").arg(QDateTime::currentMSecsSinceEpoch()).arg(row);
+            p.id = QStringLiteral("PZ%1-%2")
+                       .arg(QDateTime::currentMSecsSinceEpoch())
+                       .arg(row);
         p.name = nameItem->text().trimmed();
         const double w = wItem ? wItem->text().toDouble() : 1.0;
         p.weight = w > 0.0 ? w : 1.0;
@@ -1790,10 +1820,13 @@ void SortitionMainWindow::writePrizesToTable(const QList<SrtPrize> &prizes) {
         auto *nameItem = new QTableWidgetItem(p.name);
         nameItem->setData(Qt::UserRole, p.id);
         m_prizeTable->setItem(row, 0, nameItem);
-        m_prizeTable->setItem(row, 1, new QTableWidgetItem(QString::number(p.weight)));
-        m_prizeTable->setItem(row, 2, new QTableWidgetItem(QString::number(p.initialStock)));
+        m_prizeTable->setItem(row, 1,
+                              new QTableWidgetItem(QString::number(p.weight)));
+        m_prizeTable->setItem(
+            row, 2, new QTableWidgetItem(QString::number(p.initialStock)));
         auto *stockItem = new QTableWidgetItem;
-        stockItem->setFlags(stockItem->flags() & ~Qt::ItemIsEditable); // 本次剩余只读
+        stockItem->setFlags(stockItem->flags() &
+                            ~Qt::ItemIsEditable); // 本次剩余只读
         m_prizeTable->setItem(row, 3, stockItem);
     }
     m_prizeTable->blockSignals(false);
@@ -1838,14 +1871,15 @@ void SortitionMainWindow::onSetStockAsTemplate() {
         return;
     QList<SrtPrize> prizes = prizesFromTable();
     if (prizes.isEmpty()) {
-        m_statusLabel->setText(QStringLiteral("当前清单没有奖品，无法另存为模板库"));
+        m_statusLabel->setText(
+            QStringLiteral("当前清单没有奖品，无法另存为模板库"));
         return;
     }
 
     const QString baseName =
         (m_prizeListCombo && !m_prizeListCombo->currentText().isEmpty())
-            ? m_prizeListCombo->currentText()
-            : QStringLiteral("奖品清单");
+                                 ? m_prizeListCombo->currentText()
+                                 : QStringLiteral("奖品清单");
     bool ok = false;
     const QString name = QInputDialog::getText(
         this, QStringLiteral("另存为模板库"), QStringLiteral("新清单名称："),
@@ -1854,7 +1888,8 @@ void SortitionMainWindow::onSetStockAsTemplate() {
         return;
     const QString newName = name.trimmed();
     if (m_store.prizeListIndexByName(newName) >= 0) {
-        m_statusLabel->setText(QStringLiteral("已存在同名奖品清单：%1").arg(newName));
+        m_statusLabel->setText(
+            QStringLiteral("已存在同名奖品清单：%1").arg(newName));
         return;
     }
 
@@ -1874,7 +1909,8 @@ void SortitionMainWindow::onSetStockAsTemplate() {
     refreshPrizeListCombo();
     loadPrizeListIntoTable(l.id); // 切到新清单（本次库存即新模板库的初始库存）
     m_meta.setValue(QStringLiteral("prizeListId"), l.id);
-    m_statusLabel->setText(QStringLiteral("已按当前剩余库存新建模板库：%1").arg(newName));
+    m_statusLabel->setText(
+        QStringLiteral("已按当前剩余库存新建模板库：%1").arg(newName));
 }
 
 void SortitionMainWindow::onPrizeTableItemChanged(QTableWidgetItem *item) {
@@ -1917,10 +1953,12 @@ void SortitionMainWindow::onSelectPrizeList(int) {
     // 切换清单会丢弃当前“本次剩余”库存，先确认是否放弃
     if (prizeStockDirty() &&
         QMessageBox::question(
-            this, QStringLiteral("切换清单"),
-            QStringLiteral("切换清单将放弃当前“本次剩余”库存"
-                           "（可先用“另存为模板库”新建一份清单保留），是否继续？"),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+                                 this, QStringLiteral("切换清单"),
+                                                   QStringLiteral(
+                                                       "切换清单将放弃当前“本次剩余”库存"
+                                                                  "（可先用“另存为模板库”新建一份清单保留），是否继续？"),
+                                                   QMessageBox::Yes | QMessageBox::No,
+                                                   QMessageBox::No) != QMessageBox::Yes) {
         const int back = m_prizeListCombo->findData(m_currentPrizeListId);
         m_prizeListCombo->blockSignals(true);
         m_prizeListCombo->setCurrentIndex(back);
@@ -1950,7 +1988,8 @@ void SortitionMainWindow::onNewPrizeList() {
     if (!ok || name.trimmed().isEmpty())
         return;
     if (m_store.prizeListIndexByName(name.trimmed()) >= 0) {
-        m_statusLabel->setText(QStringLiteral("已存在同名奖品清单：%1").arg(name.trimmed()));
+        m_statusLabel->setText(
+            QStringLiteral("已存在同名奖品清单：%1").arg(name.trimmed()));
         return;
     }
     if (!m_currentPrizeListId.isEmpty())
@@ -1983,8 +2022,8 @@ void SortitionMainWindow::onDeletePrizeList() {
     const SrtPrizeList *cur = m_store.prizeListById(m_currentPrizeListId);
     const QString name = cur ? cur->name : QStringLiteral("该清单");
     if (QMessageBox::question(this, QStringLiteral("删除奖品清单"),
-                              QStringLiteral("确定删除清单“%1”吗？").arg(name))
-        != QMessageBox::Yes)
+                              QStringLiteral("确定删除清单“%1”吗？").arg(name)) !=
+        QMessageBox::Yes)
         return;
 
     m_store.removePrizeList(m_currentPrizeListId);
@@ -2001,8 +2040,9 @@ void SortitionMainWindow::onDeletePrizeList() {
 void SortitionMainWindow::onAddPrizeRow() {
     const int row = m_prizeTable->rowCount();
     m_prizeTable->insertRow(row);
-    const QString id =
-        QStringLiteral("PZ%1-%2").arg(QDateTime::currentMSecsSinceEpoch()).arg(row);
+    const QString id = QStringLiteral("PZ%1-%2")
+                           .arg(QDateTime::currentMSecsSinceEpoch())
+                           .arg(row);
     auto *nameItem = new QTableWidgetItem(QStringLiteral("新奖品"));
     nameItem->setData(Qt::UserRole, id);
     m_prizeTable->setItem(row, 0, nameItem);
@@ -2068,9 +2108,9 @@ void SortitionMainWindow::onDrawPrizes() {
 
     // 4. 中奖者（得主）：从所选名单抽取（随机，可重复），件数 = 中奖奖品件数
     SrtRoster roster;
-    const QString prizeRosterId = m_prizeRosterCombo
-                                      ? m_prizeRosterCombo->currentData().toString()
-                                      : QString();
+    const QString prizeRosterId =
+        m_prizeRosterCombo ? m_prizeRosterCombo->currentData().toString()
+                                                     : QString();
     if (!prizeRosterId.isEmpty()) {
         if (const SrtRoster *r = m_store.rosterById(prizeRosterId))
             roster = *r;
@@ -2088,9 +2128,11 @@ void SortitionMainWindow::onDrawPrizes() {
         QDateTime::currentDateTime().toString(QStringLiteral("MM-dd hh:mm:ss"));
     const QString rosterId =
         roster.id.isEmpty() ? QStringLiteral("temp") : roster.id;
-    const QString sessionId = m_sessionTabs ? m_sessionTabs->activeSessionId() : QString();
+    const QString sessionId =
+        m_sessionTabs ? m_sessionTabs->activeSessionId() : QString();
     // 整批共用一个批次 id（在循环内取时间戳会把同一批拆成多条）
-    const QString batchId = QStringLiteral("H%1").arg(QDateTime::currentMSecsSinceEpoch());
+    const QString batchId =
+        QStringLiteral("H%1").arg(QDateTime::currentMSecsSinceEpoch());
 
     QStringList lines;
     QStringList winnerIds;
@@ -2102,8 +2144,8 @@ void SortitionMainWindow::onDrawPrizes() {
             winner = wr.items.at(i).entrantName;
             wId = wr.items.at(i).entrantId;
         }
-        lines.append(QStringLiteral("%1　←　%2")
-                         .arg(winner, pr.items.at(i).entrantName));
+        lines.append(
+            QStringLiteral("%1　←　%2").arg(winner, pr.items.at(i).entrantName));
         winnerIds.append(wId);
         winnerNames.append(winner);
     }
@@ -2125,7 +2167,9 @@ void SortitionMainWindow::onDrawPrizes() {
     const QString rosterName =
         roster.name.isEmpty() ? QStringLiteral("（未选择名单）") : roster.name;
     resultLines(m_prizeResult,
-                QStringLiteral("中奖结果（名单：%1，共 %2 件）").arg(rosterName).arg(lines.size()),
+                QStringLiteral("中奖结果（名单：%1，共 %2 件）")
+                    .arg(rosterName)
+                    .arg(lines.size()),
                 lines);
 }
 
@@ -2152,15 +2196,18 @@ void SortitionMainWindow::updatePortionControls() {
             if (const SrtRoster *r = m_store.rosterById(rosterId))
                 n = r->entrants.size();
             m_portionHint->setText(
-                QStringLiteral("已绑定名单：份数固定为 %1（名单人数），每份对应一人").arg(n));
+                QStringLiteral("已绑定名单：份数固定为 %1（名单人数），每份对应一人")
+                    .arg(n));
         } else {
-            m_portionHint->setText(QStringLiteral("未绑定名单：份数由参数决定，结果不带姓名"));
+            m_portionHint->setText(
+                QStringLiteral("未绑定名单：份数由参数决定，结果不带姓名"));
         }
     }
 }
 
 void SortitionMainWindow::onRunPortionDemo() {
-    const bool random = m_portionModeCombo && m_portionModeCombo->currentIndex() == 1;
+    const bool random =
+        m_portionModeCombo && m_portionModeCombo->currentIndex() == 1;
 
     // 绑定名单（可选）：有名单时份数 = 名单人数，并逐份对应到人
     SrtRoster bound;
@@ -2177,12 +2224,13 @@ void SortitionMainWindow::onRunPortionDemo() {
 
     const double total = m_totalSpin->value();
     const double unit = m_unitSpin->value();
-    const int count = hasRoster ? bound.entrants.size() : m_portionCountSpin->value();
+    const int count =
+        hasRoster ? bound.entrants.size() : m_portionCountSpin->value();
 
     const SrtPortionResult res =
         random ? m_engine.splitPortionRandom(total, count, m_minPartSpin->value(),
-                                             m_maxPartSpin->value(), unit)
-               : m_engine.splitPortion(total, count, unit);
+                                                                      m_maxPartSpin->value(), unit)
+                                        : m_engine.splitPortion(total, count, unit);
     if (!res.ok) {
         resultMessage(m_resultList, QStringLiteral("错误：%1").arg(res.error),
                       QStringLiteral("#D13438"));
@@ -2196,14 +2244,18 @@ void SortitionMainWindow::onRunPortionDemo() {
         sum += part;
         const QString amount = QString::number(part, 'f', 3);
         if (hasRoster && i < bound.entrants.size())
-            lines.append(QStringLiteral("%1：%2").arg(bound.entrants.at(i).name, amount));
+            lines.append(
+                QStringLiteral("%1：%2").arg(bound.entrants.at(i).name, amount));
         else
             lines.append(QStringLiteral("第 %1 份 = %2").arg(i + 1).arg(amount));
     }
     lines.append(QStringLiteral("合计 = %1").arg(QString::number(sum, 'f', 3)));
 
-    const QString modeText = random ? QStringLiteral("随机") : QStringLiteral("平均");
-    QString title = QStringLiteral("分份结果（%1，共 %2 份）").arg(modeText).arg(res.parts.size());
+    const QString modeText =
+        random ? QStringLiteral("随机") : QStringLiteral("平均");
+    QString title = QStringLiteral("分份结果（%1，共 %2 份）")
+                        .arg(modeText)
+                        .arg(res.parts.size());
     if (hasRoster)
         title += QStringLiteral("　·　名单：%1").arg(bound.name);
     resultLines(m_resultList, title, lines);
@@ -2212,9 +2264,11 @@ void SortitionMainWindow::onRunPortionDemo() {
 // ============================================================
 // WECore WConfig / WMetaDocument 读写
 //   可见设置（模式/人数/分份/启动选项）→ WConfig（data/config.json 子配置）
-//   非可见状态（窗口几何 / 上次会话）→ WMetaDocument（data/sortition_meta.json）
+//   非可见状态（窗口几何 / 上次会话）→
+//   WMetaDocument（data/sortition_meta.json）
 // ============================================================
-// 本插件数据文件统一位于框架分配的插件数据目录；目录不可用时回退到 AppDataLocation
+// 本插件数据文件统一位于框架分配的插件数据目录；目录不可用时回退到
+// AppDataLocation
 QString SortitionMainWindow::dataFilePath(const QString &fileName) const {
     QString dir = m_dataDir;
     if (dir.isEmpty())
@@ -2259,7 +2313,8 @@ void SortitionMainWindow::savePreferences() {
     if (m_sessionTabs) {
         if (SessionTabPage *page = m_sessionTabs->activePage()) {
             m_sortitionConfig->setValue(QStringLiteral("mode"), page->session().mode);
-            m_sortitionConfig->setValue(QStringLiteral("drawCount"), page->drawCount());
+            m_sortitionConfig->setValue(QStringLiteral("drawCount"),
+                                        page->drawCount());
         }
     }
     if (m_prizeCountSpin)
@@ -2284,13 +2339,15 @@ void SortitionMainWindow::persistWindowGeometry() {
 void SortitionMainWindow::restoreWindowGeometry() {
     const bool persist =
         m_sortitionConfig &&
-        m_sortitionConfig->getValue(QStringLiteral("saveGeometry")).toBool();
+                         m_sortitionConfig->getValue(QStringLiteral("saveGeometry")).toBool();
     const QByteArray geom =
-        persist ? m_meta.value(QStringLiteral("geometry")).toByteArray() : QByteArray();
+        persist ? m_meta.value(QStringLiteral("geometry")).toByteArray()
+                                    : QByteArray();
     if (!geom.isEmpty())
         QMainWindow::restoreGeometry(geom);
     if (persist) {
-        const QByteArray state = m_meta.value(QStringLiteral("windowState")).toByteArray();
+        const QByteArray state =
+            m_meta.value(QStringLiteral("windowState")).toByteArray();
         if (!state.isEmpty())
             QMainWindow::restoreState(state);
     }
@@ -2319,7 +2376,8 @@ void SortitionMainWindow::closeEvent(QCloseEvent *event) {
         m_sortitionConfig->getValue(QStringLiteral("restoreSession")).toBool()) {
         // 记录当前使用的会话 + 本次打开的全部会话，下次启动一并恢复
         m_meta.setValue(QStringLiteral("sessionId"),
-                   m_sessionTabs ? m_sessionTabs->activeSessionId() : QString());
+                        m_sessionTabs ? m_sessionTabs->activeSessionId()
+                                      : QString());
         QVariantList opened;
         if (m_sessionTabs) {
             for (const QString &sid : m_sessionTabs->openedSessionIds())
